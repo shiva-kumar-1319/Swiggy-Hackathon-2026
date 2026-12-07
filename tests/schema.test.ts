@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
@@ -127,7 +127,6 @@ describe('Database Schema', () => {
 
   describe('RLS Policies', () => {
     it('should have RLS enabled on users table', async () => {
-      const { data, error } = await supabase.rpc('check_rls_enabled', { table_name: 'users' })
       // Note: This requires a custom RPC function. Skipping direct check.
       // In practice, verify via Supabase dashboard or test with auth context
       expect(true).toBe(true) // Placeholder
