@@ -46,7 +46,7 @@ export default function TodayPage() {
   const [skeletonCount] = useState(6)
 
   // Fetch today's personalized menu
-  const fetchMenu = useCallback(async () => {
+  const fetchMenu = useCallback(async (): Promise<TodayMenuResponse | null> => {
     if (!user) return null
 
     const response = await fetch(`/api/today-menu?user_id=${user.id}`)
@@ -117,7 +117,6 @@ export default function TodayPage() {
       refreshMenu()
     } catch (err) {
       console.error('Failed to mark as picked up:', err)
-      // Error is handled by QRDisplay component
     }
   }
 
@@ -133,7 +132,7 @@ export default function TodayPage() {
   }
 
   if (!isAuthenticated || !profileComplete) {
-    return null // Will redirect via useEffect
+    return null
   }
 
   return (
@@ -195,7 +194,7 @@ export default function TodayPage() {
 
         {/* Content */}
         {!isLoading && menuData && (
-          <>
+          <div>
             {/* Date & Subscription Header */}
             <div className="mb-8">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
@@ -204,7 +203,7 @@ export default function TodayPage() {
                     {formatDate(menuData.date)}
                   </h2>
                   <p className="text-gray-600 mt-1">
-                    {menuData.meal_count} meals available •
+                    {menuData.meal_count} meals available &bull;
                     {menuData.subscription.plan_type.charAt(0).toUpperCase() + menuData.subscription.plan_type.slice(1)} Plan
                   </p>
                 </div>
@@ -228,11 +227,11 @@ export default function TodayPage() {
                     plan_type: menuData.subscription.plan_type as 'basic' | 'pro' | 'gym',
                     status: menuData.subscription.status as 'active' | 'picked_up' | 'delivered' | 'cancelled' | 'expired' | 'pending',
                     qr_code: '',
-                    start_date: new Date(menuData.date).toISOString(),
+                    start_date: menuData.date,
                     end_date: new Date(new Date(menuData.date).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString(),
                     razorpay_order_id: null,
                     razorpay_payment_id: null,
-                    created_at: new Date().toISOString()
+                    created_at: menuData.date
                   }}
                   onMarkPickedUp={() => handleMarkPickedUp(menuData.subscription.id)}
                 />
@@ -274,14 +273,14 @@ export default function TodayPage() {
                         max_capacity: 50,
                         hygiene_score: meal.hygiene_score,
                         dietary_pref: menuData.user.dietary_pref as 'veg' | 'non_veg' | 'vegan',
-                        created_at: new Date().toISOString()
+                        created_at: menuData.date
                       }}
                     />
                   ))}
                 </div>
               )}
             </div>
-          </>
+          </div>
         )}
         </main>
       </div>
