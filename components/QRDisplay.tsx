@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { createClientComponentClient } from '@supabase/auth-helpers-nextjs'
 import { QRCodeSVG } from 'qrcode.react'
+import { supabase } from '@/lib/supabase'
 import { Subscription } from '@/lib/types/subscription'
 
 interface QRDisplayProps {
@@ -20,7 +20,6 @@ export function QRDisplay({ subscription, onMarkPickedUp, className = '' }: QRDi
   const [status, setStatus] = useState(subscription.status)
   const [isPickedUp, setIsPickedUp] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
-  const supabase = createClientComponentClient()
 
   // Generate QR code data string
   const qrData = JSON.stringify({
@@ -44,7 +43,7 @@ export function QRDisplay({ subscription, onMarkPickedUp, className = '' }: QRDi
           table: 'subscriptions',
           filter: `id=eq.${subscription.id}`
         },
-        (payload) => {
+        (payload: { new: Subscription }) => {
           const newSubscription = payload.new as Subscription
           setStatus(newSubscription.status)
           if (newSubscription.status === 'picked_up') {
@@ -78,7 +77,7 @@ export function QRDisplay({ subscription, onMarkPickedUp, className = '' }: QRDi
   const getStatusConfig = (s: string) => {
     switch (s) {
       case 'active':
-        return { label: 'Ready for Pickup', color: 'bg-blue-100 text-blue-800', icon: '📱' }
+        return { label: 'Ready for Pickup', color: 'bg-primary-soft text-primary-hover', icon: '📱' }
       case 'picked_up':
         return { label: 'Picked Up', color: 'bg-green-100 text-green-800', icon: '✅' }
       case 'delivered':
@@ -93,7 +92,7 @@ export function QRDisplay({ subscription, onMarkPickedUp, className = '' }: QRDi
   const statusConfig = getStatusConfig(status)
 
   return (
-    <div className={`bg-white rounded-xl border border-gray-200 p-6 ${className}`}>
+    <div className={`bg-white rounded-card border border-gray-200 p-6 ${className}`}>
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
@@ -108,7 +107,7 @@ export function QRDisplay({ subscription, onMarkPickedUp, className = '' }: QRDi
 
       {/* QR Code */}
       <div className="flex flex-col items-center gap-4 mb-6">
-        <div className="bg-white p-4 rounded-lg border border-gray-200 shadow-inner">
+        <div className="bg-white p-4 rounded-button border border-gray-200 shadow-inner">
           <QRCodeSVG
             value={qrData}
             size={200}
@@ -136,7 +135,7 @@ export function QRDisplay({ subscription, onMarkPickedUp, className = '' }: QRDi
           <button
             onClick={handleMarkPickedUp}
             disabled={isLoading}
-            className="w-full py-3 px-4 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="w-full py-3 px-4 bg-primary text-white font-medium rounded-button hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {isLoading ? (
               <>
@@ -156,7 +155,7 @@ export function QRDisplay({ subscription, onMarkPickedUp, className = '' }: QRDi
             )}
           </button>
         ) : (
-          <div className="w-full py-3 px-4 bg-green-50 border border-green-200 rounded-lg">
+          <div className="w-full py-3 px-4 bg-green-50 border border-green-200 rounded-button">
             <p className="text-center text-green-800 font-medium flex items-center justify-center gap-2">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
@@ -167,7 +166,7 @@ export function QRDisplay({ subscription, onMarkPickedUp, className = '' }: QRDi
         )}
 
         {/* Instructions */}
-        <div className="bg-gray-50 rounded-lg p-4 text-sm text-gray-600">
+        <div className="bg-gray-50 rounded-button p-4 text-sm text-gray-600">
           <p className="font-medium text-gray-900 mb-2">Instructions:</p>
           <ul className="list-disc list-inside space-y-1">
             <li>Present this QR code at your hostel&apos;s pickup point</li>

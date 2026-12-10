@@ -177,7 +177,7 @@ export default function OnboardingPage() {
                 id="name"
                 type="text"
                 placeholder="Enter your full name"
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                className="w-full px-4 py-3 border border-gray-300 rounded-button focus:ring-2 focus:ring-primary focus:border-primary transition-colors"
                 autoComplete="name"
                 disabled={isSubmitting}
                 aria-describedby="name-error"
@@ -207,10 +207,10 @@ export default function OnboardingPage() {
                     key={block}
                     type="button"
                     onClick={() => form.setValue('hostel_block', block, { shouldValidate: true })}
-                    className={`p-4 border-2 rounded-lg text-center transition-all ${
+                    className={`p-4 border-2 rounded-button text-center transition-all ${
                       form.watch('hostel_block') === block
-                        ? 'border-blue-600 bg-blue-50 text-blue-700'
-                        : 'border-gray-200 text-gray-700 hover:border-blue-300 hover:bg-gray-50'
+                        ? 'border-primary bg-primary-soft text-primary-hover'
+                        : 'border-gray-200 text-gray-700 hover:border-primary/40 hover:bg-gray-50'
                     }`}
                   >
                     {block}
@@ -242,10 +242,10 @@ export default function OnboardingPage() {
                     key={option.value}
                     type="button"
                     onClick={() => form.setValue('dietary_pref', option.value as OnboardingFormData['dietary_pref'], { shouldValidate: true })}
-                    className={`w-full p-4 border-2 rounded-lg flex items-center gap-4 transition-all ${
+                    className={`w-full p-4 border-2 rounded-button flex items-center gap-4 transition-all ${
                       form.watch('dietary_pref') === option.value
-                        ? 'border-blue-600 bg-blue-50'
-                        : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50'
+                        ? 'border-primary bg-primary-soft'
+                        : 'border-gray-200 hover:border-primary/40 hover:bg-gray-50'
                     }`}
                   >
                     <span className="text-3xl">{option.icon}</span>
@@ -254,7 +254,7 @@ export default function OnboardingPage() {
                       <p className="text-sm text-gray-500">{option.description}</p>
                     </div>
                     {form.watch('dietary_pref') === option.value && (
-                      <svg className="ml-auto w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="ml-auto w-6 h-6 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                       </svg>
                     )}
@@ -286,10 +286,10 @@ export default function OnboardingPage() {
                     key={option.value}
                     type="button"
                     onClick={() => form.setValue('budget_range', option.value as OnboardingFormData['budget_range'], { shouldValidate: true })}
-                    className={`w-full p-4 border-2 rounded-lg transition-all text-left ${
+                    className={`w-full p-4 border-2 rounded-button transition-all text-left ${
                       form.watch('budget_range') === option.value
-                        ? 'border-blue-600 bg-blue-50'
-                        : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50'
+                        ? 'border-primary bg-primary-soft'
+                        : 'border-gray-200 hover:border-primary/40 hover:bg-gray-50'
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -298,7 +298,7 @@ export default function OnboardingPage() {
                         <p className="text-sm text-gray-500">{option.description}</p>
                       </div>
                       {form.watch('budget_range') === option.value && (
-                        <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-6 h-6 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                         </svg>
                       )}
@@ -348,7 +348,7 @@ export default function OnboardingPage() {
                   index < currentStep
                     ? 'bg-green-600 text-white'
                     : index === currentStep
-                    ? 'bg-blue-600 text-white ring-4 ring-blue-100'
+                    ? 'bg-primary text-white ring-4 ring-primary-soft'
                     : 'bg-gray-300 text-gray-600'
                 }`}>
                   {index < currentStep ? (
@@ -373,13 +373,13 @@ export default function OnboardingPage() {
 
         {/* Error message */}
         {error && (
-          <div className="mb-6 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm" role="alert">
+          <div className="mb-6 p-3 bg-red-50 border border-red-200 text-red-700 rounded-button text-sm" role="alert">
             {error}
           </div>
         )}
 
         {/* Form */}
-        <form onSubmit={form.handleSubmit(onSubmit)} className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 sm:p-8">
+        <form onSubmit={form.handleSubmit(onSubmit)} className="bg-white rounded-card shadow-sm border border-gray-200 p-6 sm:p-8">
           {/* Step content */}
           <div className="min-h-[300px]">
             {renderStep()}
@@ -391,7 +391,7 @@ export default function OnboardingPage() {
               type="button"
               onClick={handleBack}
               disabled={currentStep === 0 || isSubmitting}
-              className="px-6 py-3 text-gray-600 font-medium rounded-lg hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-6 py-3 text-gray-600 font-medium rounded-button hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Back
             </button>
@@ -401,7 +401,7 @@ export default function OnboardingPage() {
                 type="button"
                 onClick={handleNext}
                 disabled={isSubmitting}
-                className="px-6 py-3 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-6 py-3 bg-primary text-white font-medium rounded-button hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Next
               </button>
@@ -409,7 +409,7 @@ export default function OnboardingPage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-6 py-3 bg-green-600 text-white font-medium rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-6 py-3 bg-green-600 text-white font-medium rounded-button hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (
                   <span className="flex items-center gap-2">

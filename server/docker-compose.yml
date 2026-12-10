@@ -12,6 +12,8 @@ services:
     environment:
       - PORT=8000
       - PYTHONPATH=/app
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
     volumes:
       - ./models:/app/models
     healthcheck:
@@ -29,25 +31,29 @@ services:
         reservations:
           memory: 1G
           cpus: '0.5'
+    depends_on:
+      redis:
+        condition: service_healthy
 
-  # Optional: Redis for caching (uncomment if needed)
-  # redis:
-  #   image: redis:7-alpine
-  #   container_name: messmate-redis
-  #   ports:
-  #     - "6379:6379"
-  #   volumes:
-  #     - redis_data:/data
-  #   restart: unless-stopped
-  #   healthcheck:
-  #     test: ["CMD", "redis-cli", "ping"]
-  #     interval: 10s
-  #     timeout: 5s
-  #     retries: 3
+  # Redis for BullMQ queue
+  redis:
+    image: redis:7-alpine
+    container_name: messmate-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    command: redis-server --appendonly yes
 
 networks:
   default:
     name: messmate-network
 
-# volumes:
-#   redis_data:
+volumes:
+  redis_data:

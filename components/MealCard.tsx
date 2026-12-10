@@ -28,14 +28,14 @@ export function MealCard({ meal, onSelect, className = '' }: MealCardProps) {
 
   return (
     <div
-      className={`bg-white rounded-xl border border-gray-200 shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer ${onSelect ? 'hover:ring-2 hover:ring-blue-500' : ''} ${className}`}
+      className={`bg-white rounded-card border border-gray-100 shadow-card hover:shadow-lg transition-all duration-200 cursor-pointer ${onSelect ? 'hover:ring-2 hover:ring-primary' : ''} ${className}`}
       onClick={onSelect}
       role={onSelect ? 'button' : 'article'}
       tabIndex={onSelect ? 0 : undefined}
       onKeyDown={(e) => { if (onSelect && (e.key === 'Enter' || e.key === ' ')) onSelect() }}
     >
       {/* Meal Image Placeholder */}
-      <div className="relative aspect-video bg-gray-100 rounded-t-xl overflow-hidden">
+      <div className="relative aspect-video bg-gray-100 rounded-t-card overflow-hidden">
         <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-gray-100 to-gray-200">
           <svg
             className="w-16 h-16 text-gray-300"
@@ -70,7 +70,7 @@ export function MealCard({ meal, onSelect, className = '' }: MealCardProps) {
           <h3 className="text-lg font-semibold text-gray-900 line-clamp-1 flex-1 min-w-0">
             {meal.name}
           </h3>
-          <span className="text-xl font-bold text-blue-600 whitespace-nowrap">
+          <span className="text-xl font-bold text-primary whitespace-nowrap">
             ₹{meal.price}
           </span>
         </div>

@@ -241,13 +241,13 @@ export default function PartnerDashboard() {
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center gap-4">
               <h1 className="text-2xl font-bold text-gray-900">MessMate Partner Dashboard</h1>
-              <span className="px-3 py-1 bg-blue-100 text-blue-700 text-sm font-medium rounded-full">
+              <span className="px-3 py-1 bg-primary-soft text-primary-hover text-sm font-medium rounded-full">
                 Restaurant View
               </span>
             </div>
             <button
               onClick={() => setShowForm(true)}
-              className="px-4 py-2 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors"
+              className="px-4 py-2 bg-primary text-white font-medium rounded-button hover:bg-primary-hover transition-colors"
             >
               + Add New Meal
             </button>
@@ -259,7 +259,7 @@ export default function PartnerDashboard() {
         {/* Toast Notification */}
         {toast && (
           <div className="fixed top-4 right-4 z-50 animate-slide-in">
-            <div className={`px-4 py-3 rounded-lg shadow-lg text-white ${
+            <div className={`px-4 py-3 rounded-button shadow-lg text-white ${
               toast.type === 'success' ? 'bg-green-600' : 'bg-red-600'
             }`}>
               {toast.message}
@@ -269,7 +269,7 @@ export default function PartnerDashboard() {
 
         {/* Error Message */}
         {error && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 rounded-lg" role="alert">
+          <div className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 rounded-button" role="alert">
             {error}
           </div>
         )}
@@ -277,7 +277,7 @@ export default function PartnerDashboard() {
         {/* Demand Forecast Chart Section */}
         <section className="mb-8">
           <h2 className="text-xl font-semibold text-gray-900 mb-4">Weekly Demand Forecast</h2>
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-card shadow-sm border border-gray-200 p-6">
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={MOCK_DEMAND_DATA}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
@@ -288,14 +288,14 @@ export default function PartnerDashboard() {
                   labelFormatter={(day: string) => `Day: ${day}`}
                 />
                 <Legend />
-                <Bar dataKey="predicted" fill="#3b82f6" name="Predicted Demand" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="predicted" fill="#fc8019" name="Predicted Demand" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="actual" fill="#10b981" name="Actual Orders" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="capacity" fill="#f59e0b" name="Max Capacity" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
             <div className="mt-4 flex gap-6 text-sm text-gray-600">
               <div className="flex items-center gap-2">
-                <div className="w-4 h-4 bg-blue-600 rounded" />
+                <div className="w-4 h-4 bg-primary rounded" />
                 <span>Predicted Demand (AI)</span>
               </div>
               <div className="flex items-center gap-2">
@@ -322,15 +322,15 @@ export default function PartnerDashboard() {
 
           {/* Loading State */}
           {isLoading && (
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto" />
+            <div className="bg-white rounded-card shadow-sm border border-gray-200 p-8 text-center">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto" />
               <p className="mt-4 text-gray-500">Loading meals...</p>
             </div>
           )}
 
           {/* Empty State */}
           {!isLoading && meals.length === 0 && (
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-12 text-center">
+            <div className="bg-white rounded-card shadow-sm border border-gray-200 p-12 text-center">
               <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
               </svg>
@@ -338,7 +338,7 @@ export default function PartnerDashboard() {
               <p className="mt-2 text-gray-500">Get started by adding your first meal</p>
               <button
                 onClick={() => setShowForm(true)}
-                className="mt-4 px-4 py-2 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors"
+                className="mt-4 px-4 py-2 bg-primary text-white font-medium rounded-button hover:bg-primary-hover transition-colors"
               >
                 Add Your First Meal
               </button>
@@ -347,7 +347,7 @@ export default function PartnerDashboard() {
 
           {/* Meals Table */}
           {!isLoading && meals.length > 0 && (
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+            <div className="bg-white rounded-card shadow-sm border border-gray-200 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead className="bg-gray-50 border-b border-gray-200">
@@ -374,7 +374,7 @@ export default function PartnerDashboard() {
                           </div>
                         </td>
                         <td className="px-6 py-4">
-                          <span className="px-2 py-1 text-xs font-medium bg-blue-100 text-blue-700 rounded-full capitalize">
+                          <span className="px-2 py-1 text-xs font-medium bg-primary-soft text-primary-hover rounded-full capitalize">
                             {meal.cuisine_type.replace('-', ' ')}
                           </span>
                         </td>
@@ -401,13 +401,13 @@ export default function PartnerDashboard() {
                           <div className="flex items-center justify-end gap-2">
                             <button
                               onClick={() => handleEdit(meal)}
-                              className="px-3 py-1.5 text-sm font-medium text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors"
+                              className="px-3 py-1.5 text-sm font-medium text-primary hover:text-primary-hover hover:bg-primary-soft rounded-button transition-colors"
                             >
                               Edit
                             </button>
                             <button
                               onClick={() => handleDelete(meal.id)}
-                              className="px-3 py-1.5 text-sm font-medium text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
+                              className="px-3 py-1.5 text-sm font-medium text-red-600 hover:text-red-700 hover:bg-red-50 rounded-button transition-colors"
                             >
                               Delete
                             </button>
@@ -429,7 +429,7 @@ export default function PartnerDashboard() {
           <div className="flex min-h-full items-center justify-center p-4">
             <div className="fixed inset-0 bg-black/50 transition-opacity" onClick={handleCancel} />
             
-            <div className="relative bg-white rounded-xl shadow-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
+            <div className="relative bg-white rounded-card shadow-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
               {/* Modal Header */}
               <div className="flex items-center justify-between p-6 border-b border-gray-200 sticky top-0 bg-white z-10">
                 <h3 className="text-lg font-semibold text-gray-900">
@@ -457,7 +457,7 @@ export default function PartnerDashboard() {
                     id="name"
                     type="text"
                     placeholder="e.g., Butter Chicken with Naan"
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                    className="w-full px-4 py-3 border border-gray-300 rounded-button focus:ring-2 focus:ring-primary focus:border-primary transition-colors"
                     disabled={isSubmitting}
                   />
                   {form.formState.errors.name && (
@@ -478,7 +478,7 @@ export default function PartnerDashboard() {
                     type="number"
                     min="1"
                     placeholder="e.g., 180"
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                    className="w-full px-4 py-3 border border-gray-300 rounded-button focus:ring-2 focus:ring-primary focus:border-primary transition-colors"
                     disabled={isSubmitting}
                   />
                   {form.formState.errors.price && (
@@ -495,7 +495,7 @@ export default function PartnerDashboard() {
                   </label>
                   <select
                     {...form.register('cuisine_type')}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                    className="w-full px-4 py-3 border border-gray-300 rounded-button focus:ring-2 focus:ring-primary focus:border-primary transition-colors"
                     disabled={isSubmitting}
                   >
                     {CUISINE_TYPES.map((cuisine) => (
@@ -533,7 +533,7 @@ export default function PartnerDashboard() {
                           min="0"
                           step="0.1"
                           placeholder="0"
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                          className="w-full px-3 py-2 border border-gray-300 rounded-button focus:ring-2 focus:ring-primary focus:border-primary text-sm"
                           disabled={isSubmitting}
                         />
                       </div>
@@ -551,7 +551,7 @@ export default function PartnerDashboard() {
                       type="button"
                       onClick={() => appendSlot(TIME_SLOTS[0])}
                       disabled={slotFields.length >= TIME_SLOTS.length || isSubmitting}
-                      className="px-3 py-1 text-sm font-medium text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-50"
+                      className="px-3 py-1 text-sm font-medium text-primary hover:text-primary-hover hover:bg-primary-soft rounded-button transition-colors disabled:opacity-50"
                     >
                       + Add Slot
                     </button>
@@ -562,7 +562,7 @@ export default function PartnerDashboard() {
                       <div key={field.id} className="flex items-center gap-2">
                         <select
                           {...form.register(`available_slots.${index}`)}
-                          className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                          className="flex-1 px-3 py-2 border border-gray-300 rounded-button focus:ring-2 focus:ring-primary focus:border-primary"
                           disabled={isSubmitting}
                         >
                           <option value="">Select time slot</option>
@@ -576,7 +576,7 @@ export default function PartnerDashboard() {
                           <button
                             type="button"
                             onClick={() => removeSlot(index)}
-                            className="px-3 py-2 text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
+                            className="px-3 py-2 text-red-600 hover:text-red-700 hover:bg-red-50 rounded-button transition-colors"
                             disabled={isSubmitting}
                           >
                             <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -610,7 +610,7 @@ export default function PartnerDashboard() {
                     type="number"
                     min="1"
                     placeholder="e.g., 50"
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                    className="w-full px-4 py-3 border border-gray-300 rounded-button focus:ring-2 focus:ring-primary focus:border-primary transition-colors"
                     disabled={isSubmitting}
                   />
                   {form.formState.errors.max_capacity && (
@@ -625,14 +625,14 @@ export default function PartnerDashboard() {
                   <button
                     type="button"
                     onClick={handleCancel}
-                    className="px-4 py-2 text-gray-600 font-medium rounded-lg hover:bg-gray-100 transition-colors"
+                    className="px-4 py-2 text-gray-600 font-medium rounded-button hover:bg-gray-100 transition-colors"
                     disabled={isSubmitting}
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
+                    className="px-4 py-2 bg-primary text-white font-medium rounded-button hover:bg-primary-hover transition-colors disabled:opacity-50"
                     disabled={isSubmitting}
                   >
                     {isSubmitting ? (

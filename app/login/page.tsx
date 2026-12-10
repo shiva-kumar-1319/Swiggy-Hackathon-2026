@@ -170,18 +170,18 @@ export default function LoginPage() {
           <p className="mt-2 text-gray-600">AI-Powered Hostel Mess Replacement</p>
         </div>
 
-        <div className="bg-white py-8 px-6 shadow-sm rounded-lg border border-gray-200">
+        <div className="bg-white py-8 px-6 shadow-sm rounded-card border border-gray-200">
           {/* Step indicator */}
           <div className="flex justify-center mb-8">
             <div className="flex items-center space-x-4">
               <div className={`flex items-center justify-center w-10 h-10 rounded-full text-sm font-medium ${
-                step === 'phone' ? 'bg-blue-600 text-white' : 'bg-green-600 text-white'
+                step === 'phone' ? 'bg-primary text-white' : 'bg-green-600 text-white'
               }`}>
                 1
               </div>
               <div className={`h-1 w-16 ${step === 'otp' ? 'bg-green-600' : 'bg-gray-300'}`} />
               <div className={`flex items-center justify-center w-10 h-10 rounded-full text-sm font-medium ${
-                step === 'otp' ? 'bg-blue-600 text-white' : 'bg-gray-300 text-gray-600'
+                step === 'otp' ? 'bg-primary text-white' : 'bg-gray-300 text-gray-600'
               }`}>
                 2
               </div>
@@ -190,7 +190,7 @@ export default function LoginPage() {
 
           {/* Error message */}
           {error && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm" role="alert">
+            <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-card text-sm" role="alert">
               {error}
             </div>
           )}
@@ -216,7 +216,7 @@ export default function LoginPage() {
                     id="phone"
                     type="tel"
                     placeholder="98765 43210"
-                    className="pl-10 w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                    className="pl-10 w-full px-4 py-3 border border-gray-300 rounded-card focus:ring-2 focus:ring-primary focus:border-primary transition-colors"
                     inputMode="numeric"
                     maxLength={15}
                     autoComplete="tel"
@@ -234,7 +234,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-3 px-4 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full py-3 px-4 bg-primary text-white font-medium rounded-card hover:bg-primary-hover focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isLoading ? (
                   <span className="flex items-center justify-center gap-2">
@@ -268,7 +268,7 @@ export default function LoginPage() {
                     type="text"
                     maxLength={1}
                     inputMode="numeric"
-                    className="w-12 h-12 text-center text-2xl font-medium border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                    className="w-12 h-12 text-center text-2xl font-medium border-2 border-gray-300 rounded-card focus:ring-2 focus:ring-primary focus:border-primary transition-colors"
                     onChange={(e) => {
                       const value = e.target.value
                       if (!/^\d?$/.test(value)) return
@@ -303,7 +303,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-3 px-4 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full py-3 px-4 bg-primary text-white font-medium rounded-card hover:bg-primary-hover focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isLoading ? (
                   <span className="flex items-center justify-center gap-2">
@@ -339,7 +339,7 @@ export default function LoginPage() {
                   type="button"
                   onClick={handleResend}
                   disabled={resendTimer > 0 || isLoading}
-                  className="text-sm text-blue-600 hover:text-blue-700 disabled:text-gray-400 disabled:cursor-not-allowed"
+                  className="text-sm text-primary hover:text-primary-hover disabled:text-gray-400 disabled:cursor-not-allowed"
                 >
                   {resendTimer > 0 
                     ? `Resend OTP in ${resendTimer}s` 
@@ -349,7 +349,7 @@ export default function LoginPage() {
 
               {/* Dev mode hint */}
               {process.env.NODE_ENV === 'development' && (
-                <div className="mt-6 p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-xs text-yellow-800 text-center">
+                <div className="mt-6 p-3 bg-yellow-50 border border-yellow-200 rounded-card text-xs text-yellow-800 text-center">
                   <strong>Dev Mode:</strong> Check console for OTP code
                 </div>
               )}
@@ -359,9 +359,9 @@ export default function LoginPage() {
 
         <p className="text-center text-sm text-gray-500">
           By continuing, you agree to our{' '}
-          <a href="#" className="text-blue-600 hover:underline">Terms of Service</a>{' '}
+          <a href="#" className="text-primary hover:underline">Terms of Service</a>{' '}
           and{' '}
-          <a href="#" className="text-blue-600 hover:underline">Privacy Policy</a>
+          <a href="#" className="text-primary hover:underline">Privacy Policy</a>
         </p>
       </div>
     </div>

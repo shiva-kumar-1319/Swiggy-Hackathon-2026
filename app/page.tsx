@@ -1,69 +1,128 @@
-import Image from "next/image";
+import Link from "next/link";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+
+// Student-friendly value propositions shown on the landing page
+const highlights = [
+  {
+    title: "AI meal planning",
+    description:
+      "Daily menus matched to your diet, budget and hostel block.",
+  },
+  {
+    title: "Batch delivery",
+    description:
+      "Neighbours share one van, so every meal costs less to deliver.",
+  },
+  {
+    title: "Hygiene transparency",
+    description:
+      "See verified kitchen scores before you pick today's meal.",
+  },
+];
+
+// Simple brand mark used in the landing header
+function BrandMark() {
+  return (
+    <span className="flex items-center gap-2 text-xl font-bold text-primary">
+      <span className="flex h-9 w-9 items-center justify-center rounded-card bg-primary text-white">
+        M
+      </span>
+      MessMate
+    </span>
+  );
+}
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="flex flex-1 flex-col">
+      <header className="border-b border-gray-100 bg-white">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
+          <BrandMark />
+          <nav className="flex items-center gap-2">
+            <Link href="/login">
+              <Button variant="ghost" size="sm">
+                Log in
+              </Button>
+            </Link>
+            <Link href="/subscribe">
+              <Button size="sm">Get started</Button>
+            </Link>
+          </nav>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-16 sm:px-6 lg:px-8">
+        <section className="grid items-center gap-12 lg:grid-cols-[1.1fr_0.9fr]">
+          <div className="space-y-6">
+            <span className="inline-flex rounded-full bg-primary-soft px-3 py-1 text-sm font-medium text-primary-hover">
+              Built for hostel life
+            </span>
+            <h1 className="max-w-xl text-4xl font-bold leading-tight text-ink sm:text-5xl">
+              Good food, lower bills, delivered together.
+            </h1>
+            <p className="max-w-xl text-lg text-ink-muted">
+              MessMate replaces unpredictable mess meals with affordable daily
+              menus from trusted kitchens. Order once, split the delivery, and
+              eat well every day.
+            </p>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <Link href="/subscribe">
+                <Button size="lg" fullWidth>
+                  Choose a plan
+                </Button>
+              </Link>
+              <Link href="/today">
+                <Button size="lg" variant="secondary" fullWidth>
+                  See today&apos;s menu
+                </Button>
+              </Link>
+            </div>
+          </div>
+
+          <Card className="bg-gradient-to-br from-primary to-primary-hover text-white">
+            <p className="text-sm font-medium uppercase tracking-wide text-white/80">
+              Today&apos;s highlight
+            </p>
+            <h2 className="mt-3 text-3xl font-bold">Paneer butter masala</h2>
+            <p className="mt-2 text-white/85">
+              Freshly prepared, 650 kcal, delivered to Block A before lunch.
+            </p>
+            <div className="mt-8 grid grid-cols-3 gap-4 border-t border-white/20 pt-6 text-center">
+              <div>
+                <p className="text-2xl font-bold">₹120</p>
+                <p className="text-xs text-white/75">per meal</p>
+              </div>
+              <div>
+                <p className="text-2xl font-bold">4.8</p>
+                <p className="text-xs text-white/75">hygiene score</p>
+              </div>
+              <div>
+                <p className="text-2xl font-bold">15 min</p>
+                <p className="text-xs text-white/75">delivery window</p>
+              </div>
+            </div>
+          </Card>
+        </section>
+
+        <section className="mt-20 grid gap-6 md:grid-cols-3">
+          {highlights.map((highlight) => (
+            <Card key={highlight.title} className="space-y-2">
+              <h3 className="text-lg font-semibold text-ink">
+                {highlight.title}
+              </h3>
+              <p className="text-sm text-ink-muted">{highlight.description}</p>
+            </Card>
+          ))}
+        </section>
       </main>
+
+      <footer className="border-t border-gray-100 bg-white py-6">
+        <div className="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-2 px-4 text-sm text-ink-muted sm:flex-row sm:px-6 lg:px-8">
+          <span>MessMate for campuses</span>
+          <span>Affordable meals, delivered together.</span>
+        </div>
+      </footer>
     </div>
   );
 }

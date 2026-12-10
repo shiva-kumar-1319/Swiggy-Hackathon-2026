@@ -143,7 +143,7 @@ export default function TodayPage() {
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center gap-4">
               <h1 className="text-2xl font-bold text-gray-900">MessMate</h1>
-              <span className="px-3 py-1 bg-blue-100 text-blue-700 text-sm font-medium rounded-full">
+              <span className="px-3 py-1 bg-primary-soft text-primary-hover text-sm font-medium rounded-full">
                 Today&apos;s Menu
               </span>
             </div>
@@ -160,7 +160,7 @@ export default function TodayPage() {
       <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Error Message */}
         {error && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 rounded-lg flex items-center justify-between" role="alert">
+          <div className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 rounded-button flex items-center justify-between" role="alert">
             <span>{error}</span>
             <button
               onClick={refreshMenu}
@@ -174,11 +174,11 @@ export default function TodayPage() {
         {/* Loading Skeleton */}
         {isLoading && (
           <div className="space-y-6">
-            <div className="h-8 bg-gray-200 rounded-lg w-1/3 animate-pulse" />
+            <div className="h-8 bg-gray-200 rounded-button w-1/3 animate-pulse" />
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {Array.from({ length: skeletonCount }).map((_, i) => (
-                <div key={i} className="bg-white rounded-xl border border-gray-200 p-4 space-y-3 animate-pulse">
-                  <div className="h-48 bg-gray-200 rounded-lg" />
+                <div key={i} className="bg-white rounded-card border border-gray-200 p-4 space-y-3 animate-pulse">
+                  <div className="h-48 bg-gray-200 rounded-button" />
                   <div className="h-6 bg-gray-200 rounded w-3/4" />
                   <div className="h-4 bg-gray-200 rounded w-1/2" />
                   <div className="h-4 bg-gray-200 rounded w-1/3" />
@@ -210,7 +210,7 @@ export default function TodayPage() {
                 <div className="flex items-center gap-3">
                   <span className={`px-3 py-1 text-sm font-medium rounded-full ${
                     menuData.subscription.status === 'active' ? 'bg-green-100 text-green-800' :
-                    menuData.subscription.status === 'picked_up' ? 'bg-blue-100 text-blue-800' :
+                    menuData.subscription.status === 'picked_up' ? 'bg-primary-soft text-primary-hover' :
                     'bg-gray-100 text-gray-800'
                   }`}>
                     {menuData.subscription.status.charAt(0).toUpperCase() + menuData.subscription.status.slice(1)}
@@ -250,7 +250,7 @@ export default function TodayPage() {
               </div>
 
               {menuData.meals.length === 0 ? (
-                <div className="bg-white rounded-xl border border-gray-200 p-12 text-center">
+                <div className="bg-white rounded-card border border-gray-200 p-12 text-center">
                   <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                   </svg>

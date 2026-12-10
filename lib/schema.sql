@@ -61,6 +61,18 @@ CREATE TABLE meal_ratings (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Delivery partners table
+CREATE TABLE delivery_partners (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  vehicle_type TEXT NOT NULL DEFAULT 'bike',
+  vehicle_number TEXT,
+  hostel_blocks TEXT[] NOT NULL DEFAULT '{}',
+  is_available BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Delivery batches table
 CREATE TABLE delivery_batches (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -84,6 +96,7 @@ CREATE INDEX idx_meal_ratings_user_id ON meal_ratings(user_id);
 CREATE INDEX idx_delivery_batches_hostel_block ON delivery_batches(hostel_block);
 CREATE INDEX idx_delivery_batches_status ON delivery_batches(status);
 CREATE INDEX idx_delivery_batches_scheduled_time ON delivery_batches(scheduled_time);
+CREATE INDEX idx_delivery_partners_available ON delivery_partners(is_available);
 
 -- Row Level Security (RLS) Policies
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
@@ -91,6 +104,7 @@ ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE meals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE meal_ratings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE delivery_batches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE delivery_partners ENABLE ROW LEVEL SECURITY;
 ALTER TABLE restaurants ENABLE ROW LEVEL SECURITY;
 
 -- Users can only read/update their own data

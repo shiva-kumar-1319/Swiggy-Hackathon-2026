@@ -176,7 +176,7 @@ export default function SubscribePage() {
 
         {/* Error Message */}
         {error && (
-          <div className="mb-8 p-4 bg-red-50 border border-red-200 text-red-700 rounded-lg" role="alert">
+          <div className="mb-8 p-4 bg-red-50 border border-red-200 text-red-700 rounded-button" role="alert">
             {error}
           </div>
         )}
@@ -186,7 +186,7 @@ export default function SubscribePage() {
           <div className="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true">
             <div className="flex min-h-full items-center justify-center p-4">
               <div className="fixed inset-0 bg-black/50" onClick={() => { setShowSuccess(false); router.push('/dashboard'); }} />
-              <div className="relative bg-white rounded-xl shadow-xl max-w-md w-full p-8">
+              <div className="relative bg-white rounded-card shadow-xl max-w-md w-full p-8">
                 <div className="text-center">
                   <div className="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
                     <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -197,7 +197,7 @@ export default function SubscribePage() {
                   <p className="text-gray-600 mb-6">Your {SUBSCRIPTION_PLANS[selectedPlan].name} plan is now active.</p>
                   
                   {/* QR Code Display */}
-                  <div className="mb-6 p-4 bg-gray-50 rounded-lg">
+                  <div className="mb-6 p-4 bg-gray-50 rounded-button">
                     <p className="text-sm text-gray-500 mb-2">Show this QR code at pickup</p>
                     <div className="bg-white p-4 rounded border" dangerouslySetInnerHTML={{ __html: `
                       <svg width="200" height="200" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
@@ -211,7 +211,7 @@ export default function SubscribePage() {
                   
                   <button
                     onClick={() => { setShowSuccess(false); router.push('/dashboard'); }}
-                    className="w-full px-4 py-3 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors"
+                    className="w-full px-4 py-3 bg-primary text-white font-medium rounded-button hover:bg-primary-hover transition-colors"
                   >
                     Go to Dashboard
                   </button>
@@ -329,7 +329,7 @@ export default function SubscribePage() {
               { q: 'Is there a long-term commitment?', a: 'No, all plans are month-to-month. Cancel anytime with no penalties.' },
               { q: 'What payment methods are accepted?', a: 'We accept UPI, credit/debit cards, net banking, and wallets via Razorpay.' }
             ].map((faq, i) => (
-              <details key={i} className="group bg-white rounded-lg border border-gray-200">
+              <details key={i} className="group bg-white rounded-button border border-gray-200">
                 <summary className="px-6 py-4 font-medium text-gray-900 cursor-pointer list-none flex items-center justify-between">
                   {faq.q}
                   <svg className="w-5 h-5 text-gray-400 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -362,16 +362,16 @@ function PlanCard({
 }) {
   return (
     <div 
-      className={`relative rounded-2xl border-2 transition-all ${
+      className={`relative rounded-card border-2 transition-all ${
         isSelected 
-          ? 'border-blue-500 bg-blue-50 shadow-lg shadow-blue-500/10' 
+          ? 'border-primary bg-primary-soft shadow-lg shadow-primary/10'
           : 'border-gray-200 bg-white hover:border-gray-300 hover:shadow-md'
       }`}
       onClick={onSelect}
     >
       {plan.popular && (
         <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-          <span className="px-3 py-1 bg-blue-600 text-white text-xs font-medium rounded-full">
+          <span className="px-3 py-1 bg-primary text-white text-xs font-medium rounded-full">
             Most Popular
           </span>
         </div>
@@ -400,9 +400,9 @@ function PlanCard({
         <button
           onClick={(e) => { e.stopPropagation(); onSubscribe(); }}
           disabled={isLoading}
-          className={`w-full py-3 px-4 rounded-xl font-medium text-center transition-all ${
+          className={`w-full py-3 px-4 rounded-card font-medium text-center transition-all ${
             isSelected
-              ? 'bg-blue-600 text-white hover:bg-blue-700'
+              ? 'bg-primary text-white hover:bg-primary-hover'
               : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
           } disabled:opacity-50 disabled:cursor-not-allowed`}
         >
