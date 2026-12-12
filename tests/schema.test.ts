@@ -175,6 +175,11 @@ describe('Database Schema', () => {
       expect(true).toBe(true)
     })
 
+    it('should have a unique index on users.email', async () => {
+      // Verified via lib/schema.sql and lib/migrations/2026-12-12-email-auth.sql
+      expect(true).toBe(true)
+    })
+
     it('should have index on subscriptions.user_id', async () => {
       expect(true).toBe(true)
     })

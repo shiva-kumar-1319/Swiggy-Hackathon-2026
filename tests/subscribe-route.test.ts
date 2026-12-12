@@ -64,6 +64,7 @@ describe('Development subscription checkout routes', () => {
     expect(body.user).toEqual({
       id: 'local-user-id',
       name: 'Test Student',
+      email: null,
       phone: '+919876543210'
     })
     expect(body.order_id).toBe('order_test')

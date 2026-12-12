@@ -26,7 +26,7 @@ MessMate replaces expensive, unhygienic hostel mess food with a ₹2,000-3,000/m
 messmate/
 ├── app/                    # Next.js App Router pages
 │   ├── page.tsx           # Landing page
-│   ├── login/             # Phone OTP login
+│   ├── login/             # Email + password login/signup
 │   ├── onboarding/        # User profile setup
 │   ├── subscribe/         # Subscription plans
 │   ├── today/             # Today's AI menu + QR
@@ -85,7 +85,7 @@ Tests verify:
 
 | Table | Purpose |
 |-------|---------|
-| `users` | Student profiles (phone, hostel_block, dietary_pref) |
+| `users` | Student profiles (email, optional phone, hostel_block, dietary_pref) |
 | `restaurants` | Campus partners (FSSAI license, hygiene_score) |
 | `meals` | Menu items (price, nutrition, capacity, hygiene) |
 | `subscriptions` | Student plans (pro/premium, QR code, status) |
@@ -120,7 +120,17 @@ npm run lint
 npx tsc --noEmit
 ```
 
-In development, OTP codes are printed to the browser console and user profiles are stored in that browser only. This avoids sending mock-auth requests through Supabase RLS. In production, phone OTP uses Supabase Auth and creates the user profile after verification.
+Sign-up and login use Supabase email + password (`signUp` and `signInWithPassword`). No OTP or magic-link sign-in is used.
+
+For an existing Supabase database, run `lib/migrations/2026-12-12-email-auth.sql` in the SQL Editor. It makes `users.phone` nullable, adds the `users.email` column, and adds a unique index on email.
+
+Supabase Auth setup for immediate signup login:
+
+1. Go to **Authentication → Sign In / Providers → Email**.
+2. Turn **off** "Confirm email" (so `signUp` returns a session immediately).
+3. Keep the Email provider enabled; the app enforces an 8-character minimum.
+
+If "Confirm email" stays enabled, signup shows an explicit error and the user must confirm the email before logging in. The Supabase anon key is used in the browser; the service-role key is never exposed to client code.
 
 Development plan checkout uses Razorpay test mode and simulates subscription persistence locally; it does not charge a real payment method or write subscriptions to Supabase. Run `lib/migrations/2026-12-12-gym-plan.sql` on an existing Supabase project to enable the Gym plan.
 

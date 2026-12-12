@@ -1,6 +1,6 @@
 ﻿import { defineConfig, devices } from '@playwright/test'
 
-// E2E runs against the Next.js dev server so the mock OTP flow is available
+// E2E runs against the Next.js dev server with mocked Supabase auth responses
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/e2e.test.ts',

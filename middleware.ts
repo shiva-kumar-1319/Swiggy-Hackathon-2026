@@ -2,7 +2,7 @@ import { createServerClient, type CookieOptions } from '@supabase/auth-helpers-n
 import { NextResponse, type NextRequest } from 'next/server'
 
 // Paths that require authentication but allow incomplete profiles
-// /dashboard is guarded client-side because dev-mode OTP sessions live in Zustand
+// /dashboard is guarded client-side because Supabase sessions live in browser storage
 const authRequiredPaths = ['/menu', '/subscription', '/profile']
 
 // Paths that require complete profile

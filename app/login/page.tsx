@@ -1,379 +1,283 @@
 'use client'
 
-import { useState, useCallback, Suspense } from 'react'
+import { useEffect, useState, Suspense } from 'react'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { sendOTP, verifyOTP, normalizePhone } from '@/lib/auth'
+import {
+  MIN_PASSWORD_LENGTH,
+  isProfileComplete,
+  signInWithEmail,
+  signUpWithEmail,
+  type AuthMode
+} from '@/lib/auth'
 import { useUserStore } from '@/stores/userStore'
 import { LoadingSkeleton } from '@/components/LoadingSkeleton'
+import { cn } from '@/lib/utils'
 
-// Zod validation schema for phone number
-const phoneSchema = z.object({
-  phone: z.string()
-    .min(10, 'Phone number must be at least 10 digits')
-    .max(15, 'Phone number is too long')
-    .refine((val) => normalizePhone(val) !== null, {
-      message: 'Enter a valid Indian mobile number (e.g., 9876543210)'
-    })
+const credentialsSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address'),
+  password: z
+    .string()
+    .min(MIN_PASSWORD_LENGTH, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`)
 })
 
-// Zod validation schema for OTP
-const otpSchema = z.object({
-  otp: z.string()
-    .length(6, 'OTP must be 6 digits')
-    .regex(/^\d{6}$/, 'OTP must contain only numbers')
-})
+const signupSchema = credentialsSchema
+  .extend({
+    confirmPassword: z.string().min(1, 'Confirm your password')
+  })
+  .refine((values) => values.password === values.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword']
+  })
 
-type PhoneFormData = z.infer<typeof phoneSchema>
-type OTPFormData = z.infer<typeof otpSchema>
+type CredentialsFormData = z.infer<typeof credentialsSchema> & { confirmPassword?: string }
+
+function safeRedirectPath(path: string | null): string | null {
+  return path?.startsWith('/') && !path.startsWith('//') ? path : null
+}
+
+function modeHref(mode: AuthMode, redirectPath: string | null): string {
+  const params = new URLSearchParams({ mode })
+  if (redirectPath) params.set('redirect', redirectPath)
+  return `/login?${params.toString()}`
+}
+
+const inputClass =
+  'w-full rounded-card border border-gray-300 px-4 py-3 text-gray-900 transition-colors placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary disabled:bg-gray-50 disabled:text-gray-500'
 
 function LoginContent() {
-  const router = useRouter()
   const searchParams = useSearchParams()
-  const { setUser, setSession } = useUserStore()
-  
-  // Redirect URL after login
-  const redirectTo = searchParams.get('redirect') || '/dashboard'
-
-  // Form state
-  const [step, setStep] = useState<'phone' | 'otp'>('phone')
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [sentPhone, setSentPhone] = useState<string>('')
-  const [resendTimer, setResendTimer] = useState(0)
-
-  // Phone form
-  const phoneForm = useForm<PhoneFormData>({
-    resolver: zodResolver(phoneSchema),
-    defaultValues: { phone: '' }
-  })
-
-  // OTP form
-  const otpForm = useForm<OTPFormData>({
-    resolver: zodResolver(otpSchema),
-    defaultValues: { otp: '' }
-  })
-
-  // Handle resend timer countdown
-  const startResendTimer = useCallback(() => {
-    setResendTimer(60)
-    const interval = setInterval(() => {
-      setResendTimer(prev => {
-        if (prev <= 1) {
-          clearInterval(interval)
-          return 0
-        }
-        return prev - 1
-      })
-    }, 1000)
-  }, [])
-
-  // Submit phone number and send OTP
-  const onPhoneSubmit = async (data: PhoneFormData) => {
-    setError(null)
-    setIsLoading(true)
-    
-    const normalizedPhone = normalizePhone(data.phone)
-    if (!normalizedPhone) {
-      setError('Invalid phone number format')
-      setIsLoading(false)
-      return
-    }
-
-    const result = await sendOTP(normalizedPhone)
-    
-    setIsLoading(false)
-    
-    if (result.success) {
-      setSentPhone(normalizedPhone)
-      setStep('otp')
-      startResendTimer()
-      otpForm.reset()
-    } else {
-      setError(result.error || 'Failed to send OTP. Please try again.')
-    }
-  }
-
-  // Verify OTP and complete login
-  const onOTPSubmit = async (data: OTPFormData) => {
-    setError(null)
-    setIsLoading(true)
-
-    const result = await verifyOTP(sentPhone, data.otp)
-    
-    setIsLoading(false)
-
-    if (result.success && result.user && result.session) {
-      // Store user and session in Zustand store
-      setUser(result.user)
-      setSession(result.session)
-      
-      // Store session in localStorage for dev mode persistence
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('messmate_session', JSON.stringify({
-          user: { id: result.user.id, phone: result.user.phone },
-          access_token: result.session.access_token,
-          expires_at: result.session.expires_at
-        }))
-      }
-
-      // Redirect based on profile completeness
-      const profileComplete = !!(
-        result.user.name &&
-        result.user.dietary_pref &&
-        result.user.budget_range
-      )
-      
-      if (profileComplete) {
-        router.push(redirectTo)
-        router.refresh()
-      } else {
-        router.push('/onboarding')
-        router.refresh()
-      }
-    } else {
-      setError(result.error || 'Invalid OTP. Please try again.')
-    }
-  }
-
-  // Handle resend OTP
-  const handleResend = async () => {
-    if (resendTimer > 0) return
-    
-    setError(null)
-    setIsLoading(true)
-    
-    const result = await sendOTP(sentPhone)
-    
-    setIsLoading(false)
-    
-    if (result.success) {
-      startResendTimer()
-    } else {
-      setError(result.error || 'Failed to resend OTP. Please try again.')
-    }
-  }
-
-  // Format phone for display
-  const formatPhoneDisplay = (phone: string) => {
-    const digits = phone.replace('+91', '')
-    return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`
-  }
+  const mode: AuthMode = searchParams.get('mode') === 'signup' ? 'signup' : 'login'
+  const redirectPath = safeRedirectPath(searchParams.get('redirect'))
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
+    <main className="flex min-h-[calc(100vh-68px)] items-center justify-center bg-gray-50 px-4 py-12 md:min-h-screen">
+      <div className="w-full max-w-md space-y-6">
         <div className="text-center">
-          <h1 className="text-3xl font-bold text-gray-900">MessMate</h1>
+          <Link href="/" className="text-3xl font-bold text-gray-900">MessMate</Link>
           <p className="mt-2 text-gray-600">AI-Powered Hostel Mess Replacement</p>
         </div>
 
-        <div className="bg-white py-8 px-6 shadow-sm rounded-card border border-gray-200">
-          {/* Step indicator */}
-          <div className="flex justify-center mb-8">
-            <div className="flex items-center space-x-4">
-              <div className={`flex items-center justify-center w-10 h-10 rounded-full text-sm font-medium ${
-                step === 'phone' ? 'bg-primary text-white' : 'bg-green-600 text-white'
-              }`}>
-                1
-              </div>
-              <div className={`h-1 w-16 ${step === 'otp' ? 'bg-green-600' : 'bg-gray-300'}`} />
-              <div className={`flex items-center justify-center w-10 h-10 rounded-full text-sm font-medium ${
-                step === 'otp' ? 'bg-primary text-white' : 'bg-gray-300 text-gray-600'
-              }`}>
-                2
-              </div>
-            </div>
+        <section className="rounded-card border border-gray-200 bg-white px-6 py-8 shadow-sm sm:px-8">
+          <div className="mb-6 grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1" role="tablist" aria-label="Authentication mode">
+            {(['login', 'signup'] as const).map((option) => (
+              <Link
+                key={option}
+                href={modeHref(option, redirectPath)}
+                role="tab"
+                aria-selected={mode === option}
+                className={cn(
+                  'rounded-md px-3 py-2 text-center text-sm font-semibold transition-colors',
+                  mode === option
+                    ? 'bg-white text-primary shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                )}
+              >
+                {option === 'login' ? 'Log in' : 'Sign up'}
+              </Link>
+            ))}
           </div>
 
-          {/* Error message */}
-          {error && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-card text-sm" role="alert">
-              {error}
-            </div>
-          )}
+          <AuthForm key={mode} mode={mode} redirectPath={redirectPath} />
+        </section>
 
-          {/* Step 1: Phone Input */}
-          {step === 'phone' && (
-            <form onSubmit={phoneForm.handleSubmit(onPhoneSubmit)} className="space-y-6">
-              <div>
-                <h2 className="text-xl font-semibold text-gray-900 text-center mb-2">Enter your phone number</h2>
-                <p className="text-gray-500 text-center text-sm">
-                  We&apos;ll send a 6-digit OTP to verify your number
-                </p>
-              </div>
-
-              <div>
-                <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-1">
-                  Phone Number
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">+91</span>
-                  <input
-                    {...phoneForm.register('phone')}
-                    id="phone"
-                    type="tel"
-                    placeholder="98765 43210"
-                    className="pl-10 w-full px-4 py-3 border border-gray-300 rounded-card focus:ring-2 focus:ring-primary focus:border-primary transition-colors"
-                    inputMode="numeric"
-                    maxLength={15}
-                    autoComplete="tel"
-                    disabled={isLoading}
-                    aria-describedby="phone-error"
-                  />
-                </div>
-                {phoneForm.formState.errors.phone && (
-                  <p id="phone-error" className="mt-1 text-sm text-red-600" role="alert">
-                    {phoneForm.formState.errors.phone.message}
-                  </p>
-                )}
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3 px-4 bg-primary text-white font-medium rounded-card hover:bg-primary-hover focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isLoading ? (
-                  <span className="flex items-center justify-center gap-2">
-                    <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                    </svg>
-                    Sending...
-                  </span>
-                ) : (
-                  'Send OTP'
-                )}
-              </button>
-            </form>
-          )}
-
-          {/* Step 2: OTP Verification */}
-          {step === 'otp' && (
-            <form onSubmit={otpForm.handleSubmit(onOTPSubmit)} className="space-y-6">
-              <div>
-                <h2 className="text-xl font-semibold text-gray-900 text-center mb-2">Verify OTP</h2>
-                <p className="text-gray-500 text-center text-sm mb-4">
-                  Enter the 6-digit code sent to <strong className="text-gray-900">{formatPhoneDisplay(sentPhone)}</strong>
-                </p>
-              </div>
-
-              <div className="flex gap-3 justify-center">
-                {[...Array(6)].map((_, i) => (
-                  <input
-                    key={i}
-                    type="text"
-                    maxLength={1}
-                    inputMode="numeric"
-                    data-testid={`otp-input-${i}`}
-                    className="w-12 h-12 text-center text-2xl font-medium border-2 border-gray-300 rounded-card focus:ring-2 focus:ring-primary focus:border-primary transition-colors"
-                    onChange={(e) => {
-                      const input = e.target as HTMLInputElement
-                      const value = input.value
-                      if (!/^\d?$/.test(value)) return
-                      
-                      // Get current OTP value
-                      const currentOtp = otpForm.getValues('otp')
-                      const newOtp = currentOtp.slice(0, i) + value + currentOtp.slice(i + 1)
-                      otpForm.setValue('otp', newOtp, { shouldValidate: true })
-                      
-                      // Auto-focus next input
-                      if (value && i < 5) {
-                        const nextInput = input.nextElementSibling as HTMLInputElement | null
-                        nextInput?.focus()
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      const input = e.target as HTMLInputElement
-                      if (e.key === 'Backspace' && !input.value && i > 0) {
-                        const previousInput = input.previousElementSibling as HTMLInputElement | null
-                        previousInput?.focus()
-                      }
-                    }}
-                    disabled={isLoading}
-                    autoComplete="one-time-code"
-                  />
-                ))}
-              </div>
-
-              {otpForm.formState.errors.otp && (
-                <p className="text-center text-sm text-red-600" role="alert">
-                  {otpForm.formState.errors.otp.message}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3 px-4 bg-primary text-white font-medium rounded-card hover:bg-primary-hover focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isLoading ? (
-                  <span className="flex items-center justify-center gap-2">
-                    <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                    </svg>
-                    Verifying...
-                  </span>
-                ) : (
-                  'Verify & Continue'
-                )}
-              </button>
-
-              <div className="text-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStep('phone')
-                    setSentPhone('')
-                    phoneForm.reset()
-                    otpForm.reset()
-                  }}
-                  disabled={isLoading}
-                  className="text-sm text-gray-500 hover:text-gray-700 disabled:opacity-50"
-                >
-                  Change phone number
-                </button>
-              </div>
-
-              <div className="text-center">
-                <button
-                  type="button"
-                  onClick={handleResend}
-                  disabled={resendTimer > 0 || isLoading}
-                  className="text-sm text-primary hover:text-primary-hover disabled:text-gray-400 disabled:cursor-not-allowed"
-                >
-                  {resendTimer > 0 
-                    ? `Resend OTP in ${resendTimer}s` 
-                    : 'Resend OTP'}
-                </button>
-              </div>
-
-              {/* Dev mode hint */}
-              {process.env.NODE_ENV === 'development' && (
-                <div className="mt-6 p-3 bg-yellow-50 border border-yellow-200 rounded-card text-xs text-yellow-800 text-center">
-                  <strong>Dev Mode:</strong> Check console for OTP code
-                </div>
-              )}
-            </form>
-          )}
-        </div>
-
-        <p className="text-center text-sm text-gray-500">
-          By continuing, you agree to our{' '}
-          <a href="#" className="text-primary hover:underline">Terms of Service</a>{' '}
-          and{' '}
-          <a href="#" className="text-primary hover:underline">Privacy Policy</a>
+        <p className="text-center text-xs text-gray-500">
+          Secure email and password authentication powered by Supabase.
         </p>
       </div>
-    </div>
+    </main>
   )
 }
 
-// useSearchParams must stream inside Suspense with Cache Components enabled
+function AuthForm({ mode, redirectPath }: { mode: AuthMode; redirectPath: string | null }) {
+  const router = useRouter()
+  const setUser = useUserStore((state) => state.setUser)
+  const setSession = useUserStore((state) => state.setSession)
+  const isAuthenticated = useUserStore((state) => state.isAuthenticated)
+  const profileComplete = useUserStore((state) => state.profileComplete)
+
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [showPassword, setShowPassword] = useState(false)
+
+  const form = useForm<CredentialsFormData>({
+    resolver: zodResolver(mode === 'signup' ? signupSchema : credentialsSchema),
+    defaultValues: { email: '', password: '', confirmPassword: '' }
+  })
+
+  // Users arriving with an existing Supabase session skip the form entirely.
+  useEffect(() => {
+    if (!isAuthenticated) return
+    router.replace(profileComplete ? redirectPath || '/dashboard' : '/onboarding')
+  }, [isAuthenticated, profileComplete, redirectPath, router])
+
+  const onSubmit = async (values: CredentialsFormData) => {
+    setError(null)
+    setIsLoading(true)
+
+    const result =
+      mode === 'signup'
+        ? await signUpWithEmail(values.email, values.password)
+        : await signInWithEmail(values.email, values.password)
+
+    if (!result.success || !result.user || !result.session) {
+      setIsLoading(false)
+      setError(result.error || 'Something went wrong. Please try again.')
+      return
+    }
+
+    localStorage.removeItem('messmate_session')
+    setUser(result.user)
+    setSession(result.session)
+    setIsLoading(false)
+
+    const destination = isProfileComplete(result.user)
+      ? redirectPath || '/dashboard'
+      : '/onboarding'
+
+    router.replace(destination)
+    router.refresh()
+  }
+
+  const passwordType = showPassword ? 'text' : 'password'
+  const switchLabel = mode === 'signup' ? 'Already have an account?' : 'New to MessMate?'
+  const switchAction = mode === 'signup' ? 'Log in' : 'Sign up'
+  const switchMode: AuthMode = mode === 'signup' ? 'login' : 'signup'
+
+  return (
+    <>
+      <div className="mb-6 text-center">
+        <h1 className="text-xl font-semibold text-gray-900">
+          {mode === 'signup' ? 'Create your account' : 'Welcome back'}
+        </h1>
+        <p className="mt-2 text-sm text-gray-500">
+          {mode === 'signup'
+            ? 'Sign up with your email address and a password.'
+            : 'Log in with the email and password you signed up with.'}
+        </p>
+      </div>
+
+      {error && (
+        <div className="mb-4 rounded-card border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5" noValidate>
+        <div>
+          <label htmlFor="email" className="mb-1 block text-sm font-medium text-gray-700">
+            Email address
+          </label>
+          <input
+            {...form.register('email')}
+            id="email"
+            type="email"
+            placeholder="you@example.com"
+            autoComplete="email"
+            autoCapitalize="none"
+            autoCorrect="off"
+            inputMode="email"
+            required
+            disabled={isLoading}
+            aria-describedby={form.formState.errors.email ? 'email-error' : undefined}
+            className={inputClass}
+          />
+          {form.formState.errors.email && (
+            <p id="email-error" className="mt-1 text-sm text-red-600" role="alert">
+              {form.formState.errors.email.message}
+            </p>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="password" className="mb-1 block text-sm font-medium text-gray-700">
+            Password
+          </label>
+          <div className="relative">
+            <input
+              {...form.register('password')}
+              id="password"
+              type={passwordType}
+              placeholder={mode === 'signup' ? `At least ${MIN_PASSWORD_LENGTH} characters` : 'Enter your password'}
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+              required
+              disabled={isLoading}
+              aria-describedby={form.formState.errors.password ? 'password-error' : undefined}
+              className={cn(inputClass, 'pr-16')}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((visible) => !visible)}
+              className="absolute inset-y-0 right-3 text-sm font-medium text-gray-500 transition-colors hover:text-gray-800"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+            >
+              {showPassword ? 'Hide' : 'Show'}
+            </button>
+          </div>
+          {form.formState.errors.password && (
+            <p id="password-error" className="mt-1 text-sm text-red-600" role="alert">
+              {form.formState.errors.password.message}
+            </p>
+          )}
+        </div>
+
+        {mode === 'signup' && (
+          <div>
+            <label htmlFor="confirm-password" className="mb-1 block text-sm font-medium text-gray-700">
+              Confirm password
+            </label>
+            <input
+              {...form.register('confirmPassword')}
+              id="confirm-password"
+              type={passwordType}
+              placeholder="Re-enter your password"
+              autoComplete="new-password"
+              required
+              disabled={isLoading}
+              aria-describedby={form.formState.errors.confirmPassword ? 'confirm-password-error' : undefined}
+              className={inputClass}
+            />
+            {form.formState.errors.confirmPassword && (
+              <p id="confirm-password-error" className="mt-1 text-sm text-red-600" role="alert">
+                {form.formState.errors.confirmPassword.message}
+              </p>
+            )}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={isLoading}
+          className="flex w-full items-center justify-center gap-2 rounded-card bg-primary px-4 py-3 font-medium text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isLoading && (
+            <svg className="h-5 w-5 animate-spin" viewBox="0 0 24 24" aria-hidden="true">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+            </svg>
+          )}
+          {isLoading
+            ? mode === 'signup' ? 'Creating account…' : 'Logging in…'
+            : mode === 'signup' ? 'Create account' : 'Log in'}
+        </button>
+      </form>
+
+      <p className="mt-6 text-center text-sm text-gray-600">
+        {switchLabel}{' '}
+        <Link
+          href={modeHref(switchMode, redirectPath)}
+          className="font-medium text-primary hover:text-primary-hover"
+        >
+          {switchAction}
+        </Link>
+      </p>
+    </>
+  )
+}
+
 export default function LoginPage() {
   return (
     <Suspense

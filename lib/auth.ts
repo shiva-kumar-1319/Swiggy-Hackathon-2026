@@ -1,256 +1,250 @@
 import { supabase } from './supabase'
 import type { User } from './supabase'
 
-// Session type for auth
+// Session shape used by the Zustand user store after Supabase authentication.
 export type Session = {
-  user: { id: string; phone: string }
+  user: { id: string; email: string | null; phone: string | null }
   access_token: string
   expires_at: number
 }
 
-// Mock OTP store for development mode (replaces Twilio)
-// In production, replace with actual Twilio/Supabase SMS provider
-const mockOTPStore = new Map<string, { code: string; expiresAt: number }>()
-const DEV_USERS_STORAGE_KEY = 'messmate_dev_users'
+export type AuthMode = 'login' | 'signup'
 
-// Export for testing purposes
-export function __clearMockOTPStore(): void {
-  mockOTPStore.clear()
+export type AuthResult = {
+  success: boolean
+  user?: User
+  session?: Session
+  error?: string
+  // Set when Supabase created the account but requires email confirmation first.
+  needsEmailConfirmation?: boolean
 }
 
-export function __getMockOTPStore(): Map<string, { code: string; expiresAt: number }> {
-  return mockOTPStore
+export const MIN_PASSWORD_LENGTH = 8
+const MAX_PASSWORD_LENGTH = 72
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+type AuthUserLike = {
+  id: string
+  email?: string | null
+  phone?: string | null
 }
 
-// Development mode flag - set to false in production
-function isDevMode(): boolean {
-  return process.env.NODE_ENV === 'development'
+type AuthSessionLike = {
+  access_token: string
+  expires_at?: number | null
 }
 
-function isUser(value: unknown): value is User {
-  if (typeof value !== 'object' || value === null) return false
-
-  const user = value as Record<string, unknown>
-  return (
-    typeof user.id === 'string' &&
-    typeof user.phone === 'string' &&
-    (typeof user.name === 'string' || user.name === null) &&
-    (typeof user.hostel_block === 'string' || user.hostel_block === null) &&
-    (typeof user.dietary_pref === 'string' || user.dietary_pref === null) &&
-    (typeof user.budget_range === 'string' || user.budget_range === null) &&
-    typeof user.created_at === 'string'
-  )
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase()
 }
 
-function readDevelopmentUsers(): User[] {
-  if (typeof window === 'undefined') return []
+export function isValidEmail(email: string): boolean {
+  return EMAIL_PATTERN.test(email)
+}
 
-  const stored = localStorage.getItem(DEV_USERS_STORAGE_KEY)
-  if (!stored) return []
+/**
+ * Shared client-side validation for both auth modes. Returns a friendly error
+ * message, or null when the credentials are acceptable.
+ */
+export function validateCredentials(email: string, password: string): string | null {
+  if (!email.trim()) return 'Enter your email address.'
+  if (!isValidEmail(email.trim())) return 'Enter a valid email address.'
+  if (!password) return 'Enter your password.'
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return `Password must be ${MAX_PASSWORD_LENGTH} characters or fewer.`
+  }
+  return null
+}
 
-  let users: unknown
-  try {
-    users = JSON.parse(stored)
-  } catch {
-    throw new Error('Saved development profiles are invalid. Clear this site’s local storage and try again.')
+/**
+ * Turns raw Supabase Auth errors into actionable messages without ever
+ * including the submitted password.
+ */
+export function mapAuthError(message: string): string {
+  const lower = message.toLowerCase()
+
+  if (lower.includes('already registered') || lower.includes('already exists')) {
+    return 'An account with this email already exists. Log in instead.'
+  }
+  if (lower.includes('invalid login credentials')) {
+    return 'Incorrect email or password.'
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Confirm your email before logging in, or ask the project owner to disable email confirmation.'
+  }
+  if (lower.includes('rate limit') || lower.includes('too many requests')) {
+    return 'Too many attempts. Please wait a minute and try again.'
+  }
+  if (lower.includes('weaker password') || lower.includes('password should be')) {
+    return `Choose a stronger password with at least ${MIN_PASSWORD_LENGTH} characters.`
+  }
+  if (lower.includes('unable to validate email') || lower.includes('invalid email')) {
+    return 'Enter a valid email address.'
   }
 
-  if (!Array.isArray(users) || !users.every(isUser)) {
-    throw new Error('Saved development profiles are invalid. Clear this site’s local storage and try again.')
-  }
-
-  return users
+  return message
 }
 
-function writeDevelopmentUsers(users: User[]): void {
-  if (typeof window !== 'undefined') {
-    localStorage.setItem(DEV_USERS_STORAGE_KEY, JSON.stringify(users))
+function buildSession(authUser: AuthUserLike, authSession: AuthSessionLike): Session {
+  return {
+    user: {
+      id: authUser.id,
+      email: authUser.email ?? null,
+      phone: authUser.phone ?? null,
+    },
+    access_token: authSession.access_token,
+    expires_at: authSession.expires_at ?? Math.floor(Date.now() / 1000) + 3600,
   }
 }
 
 /**
- * Send OTP to phone number
- * Uses mock store in development, Supabase Auth in production
+ * Creates or loads the public.users profile row keyed by the Supabase Auth
+ * user ID. Email accounts keep phone null until they add one.
  */
-export async function sendOTP(phone: string): Promise<{ success: boolean; error?: string }> {
-  // Normalize phone number to E.164 format
-  const normalizedPhone = normalizePhone(phone)
-  
-  if (!normalizedPhone) {
-    return { success: false, error: 'Invalid phone number format' }
-  }
-
-  if (isDevMode()) {
-    // Generate 6-digit OTP for development
-    const otp = Math.floor(100000 + Math.random() * 900000).toString()
-    const expiresAt = Date.now() + 5 * 60 * 1000 // 5 minutes expiry
-    
-    mockOTPStore.set(normalizedPhone, { code: otp, expiresAt })
-    
-    // Log OTP to console for easy testing in dev
-    console.log(`[DEV MODE] OTP for ${normalizedPhone}: ${otp}`)
-    
-    return { success: true }
-  }
-
-  // Production: Use Supabase Auth phone OTP
-  const { error } = await supabase.auth.signInWithOtp({
-    phone: normalizedPhone,
-    options: {
-      channel: 'sms'
-    }
-  })
-
-  if (error) {
-    return { success: false, error: error.message }
-  }
-
-  return { success: true }
-}
-
-/**
- * Verify OTP and create/retrieve user session
- */
-export async function verifyOTP(phone: string, otp: string): Promise<{ success: boolean; user?: User; session?: Session; error?: string }> {
-  const normalizedPhone = normalizePhone(phone)
-  
-  if (!normalizedPhone) {
-    return { success: false, error: 'Invalid phone number format' }
-  }
-
-  if (isDevMode()) {
-    // Verify against mock store
-    const stored = mockOTPStore.get(normalizedPhone)
-    
-    if (!stored) {
-      return { success: false, error: 'OTP not sent or expired' }
-    }
-    
-    if (Date.now() > stored.expiresAt) {
-      mockOTPStore.delete(normalizedPhone)
-      return { success: false, error: 'OTP expired. Please request a new one.' }
-    }
-    
-    if (stored.code !== otp) {
-      return { success: false, error: 'Invalid OTP' }
-    }
-    
-    let users: User[]
-    try {
-      users = readDevelopmentUsers()
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Could not load development profiles'
-      }
-    }
-
-    let user = users.find((storedUser) => storedUser.phone === normalizedPhone)
-    if (!user) {
-      user = {
-        id: crypto.randomUUID(),
-        phone: normalizedPhone,
-        name: null,
-        hostel_block: null,
-        dietary_pref: null,
-        budget_range: null,
-        created_at: new Date().toISOString()
-      }
-
-      try {
-        writeDevelopmentUsers([...users, user])
-      } catch {
-        return { success: false, error: 'Could not save development profile in this browser' }
-      }
-    }
-
-    mockOTPStore.delete(normalizedPhone)
-    
-    // Create a mock session for dev mode
-    const mockSession = {
-      user: { id: user.id, phone: user.phone },
-      access_token: 'mock-dev-token',
-      expires_at: Math.floor(Date.now() / 1000) + 3600
-    }
-    
-    return { success: true, user, session: mockSession }
-  }
-
-  // Production: Verify OTP with Supabase Auth
-  const { data, error } = await supabase.auth.verifyOtp({
-    phone: normalizedPhone,
-    token: otp,
-    type: 'sms'
-  })
-
-  if (error || !data.user) {
-    return { success: false, error: error?.message || 'Invalid OTP' }
-  }
-
-  // Get the profile, creating it on first sign-in while the verified session is active.
-  const { data: existingUser, error: userError } = await supabase
+async function ensureUserProfile(authUser: AuthUserLike, authSession: AuthSessionLike): Promise<AuthResult> {
+  const { data: existingUser, error: lookupError } = await supabase
     .from('users')
     .select('*')
-    .eq('id', data.user.id)
-    .single()
+    .eq('id', authUser.id)
+    .maybeSingle()
 
-  if (userError && userError.code !== 'PGRST116') {
-    return { success: false, error: userError.message }
+  if (lookupError) {
+    return { success: false, error: `Could not load your profile. ${lookupError.message}` }
   }
 
-  let user = existingUser
+  let user = existingUser as User | null
+
   if (!user) {
-    const { data: newUser, error: createError } = await supabase
+    const { data: createdUser, error: createError } = await supabase
       .from('users')
       .insert({
-        id: data.user.id,
-        phone: data.user.phone ?? normalizedPhone
+        id: authUser.id,
+        email: authUser.email ?? null,
+        phone: authUser.phone ?? null,
       })
       .select('*')
       .single()
 
     if (createError) {
-      return { success: false, error: createError.message }
+      return {
+        success: false,
+        error: `Signed in, but we could not create your profile. ${createError.message}`,
+      }
     }
-    user = newUser
+
+    user = createdUser as User
+  } else if (authUser.email && user.email !== authUser.email) {
+    const { data: updatedUser, error: updateError } = await supabase
+      .from('users')
+      .update({ email: authUser.email })
+      .eq('id', authUser.id)
+      .select('*')
+      .single()
+
+    if (updateError) {
+      return { success: false, error: `Could not update your profile. ${updateError.message}` }
+    }
+
+    user = updatedUser as User
   }
 
-  const session: Session | undefined = data.session
-    ? {
-        user: { id: data.user.id, phone: data.user.phone ?? normalizedPhone },
-        access_token: data.session.access_token,
-        expires_at: data.session.expires_at ?? Math.floor(Date.now() / 1000) + 3600
-      }
-    : undefined
-
-  return { success: true, user, session }
+  return {
+    success: true,
+    user,
+    session: buildSession(authUser, authSession),
+  }
 }
 
 /**
- * Get current user session
+ * Email + password sign-up using Supabase Auth. When "Confirm email" is
+ * disabled, Supabase returns a session immediately and the user is signed in.
  */
-export async function getSession(): Promise<{ user: User | null; session: Session | null }> {
-  if (isDevMode()) {
-    // In dev mode, check localStorage for mock session
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem('messmate_session')
-      if (stored) {
-        try {
-          const session: Session = JSON.parse(stored)
-          const user = readDevelopmentUsers().find((storedUser) => storedUser.id === session.user.id) ?? null
-          return { user, session }
-        } catch {
-          // Invalid session, clear it
-          localStorage.removeItem('messmate_session')
-        }
-      }
-    }
-    return { user: null, session: null }
+export async function signUpWithEmail(email: string, password: string): Promise<AuthResult> {
+  const normalizedEmail = normalizeEmail(email)
+  const validationError = validateCredentials(normalizedEmail, password)
+  if (validationError) {
+    return { success: false, error: validationError }
   }
 
-  // Production: Get session from Supabase Auth
-  const { data: { session }, error } = await supabase.auth.getSession()
-  
+  try {
+    const { data, error } = await supabase.auth.signUp({
+      email: normalizedEmail,
+      password,
+    })
+
+    if (error) {
+      return { success: false, error: mapAuthError(error.message) }
+    }
+
+    if (!data.user) {
+      return { success: false, error: 'Sign-up did not return an account. Please try again.' }
+    }
+
+    if (!data.session) {
+      return {
+        success: false,
+        needsEmailConfirmation: true,
+        error:
+          'Your account was created, but this Supabase project requires email confirmation. ' +
+          'Disable "Confirm email" in Authentication → Sign In / Providers → Email, then sign up again.',
+      }
+    }
+
+    return await ensureUserProfile(data.user, data.session)
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? mapAuthError(error.message) : 'Could not create your account. Please try again.',
+    }
+  }
+}
+
+/**
+ * Email + password login using Supabase Auth, followed by profile load/create.
+ */
+export async function signInWithEmail(email: string, password: string): Promise<AuthResult> {
+  const normalizedEmail = normalizeEmail(email)
+  const validationError = validateCredentials(normalizedEmail, password)
+  if (validationError) {
+    return { success: false, error: validationError }
+  }
+
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: normalizedEmail,
+      password,
+    })
+
+    if (error) {
+      return { success: false, error: mapAuthError(error.message) }
+    }
+
+    if (!data.user || !data.session) {
+      return { success: false, error: 'Login did not return a session. Please try again.' }
+    }
+
+    return await ensureUserProfile(data.user, data.session)
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? mapAuthError(error.message) : 'Could not log you in. Please try again.',
+    }
+  }
+}
+
+/**
+ * Get the current Supabase session and matching profile row.
+ */
+export async function getSession(): Promise<{ user: User | null; session: Session | null }> {
+  const {
+    data: { session },
+    error,
+  } = await supabase.auth.getSession()
+
   if (error || !session?.user) {
     return { user: null, session: null }
   }
@@ -259,26 +253,21 @@ export async function getSession(): Promise<{ user: User | null; session: Sessio
     .from('users')
     .select('*')
     .eq('id', session.user.id)
-    .single()
+    .maybeSingle()
 
-  const appSession: Session = {
-    user: { id: session.user.id, phone: session.user.phone ?? '' },
-    access_token: session.access_token,
-    expires_at: session.expires_at ?? Math.floor(Date.now() / 1000) + 3600
+  return {
+    user: (user as User | null) ?? null,
+    session: buildSession(session.user, session),
   }
-
-  return { user, session: appSession }
 }
 
 /**
- * Sign out current user
+ * Sign out the current user.
  */
 export async function signOut(): Promise<{ success: boolean; error?: string }> {
-  if (isDevMode()) {
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('messmate_session')
-    }
-    return { success: true }
+  if (typeof window !== 'undefined') {
+    // Clear legacy mock sessions from earlier phone-auth builds.
+    localStorage.removeItem('messmate_session')
   }
 
   const { error } = await supabase.auth.signOut()
@@ -304,26 +293,6 @@ export async function updateProfile(
   userId: string,
   updates: Partial<Pick<User, 'name' | 'dietary_pref' | 'budget_range'>>
 ): Promise<{ success: boolean; user?: User; error?: string }> {
-  if (isDevMode()) {
-    try {
-      const users = readDevelopmentUsers()
-      const userIndex = users.findIndex((storedUser) => storedUser.id === userId)
-      if (userIndex === -1) {
-        return { success: false, error: 'Development profile not found. Please sign in again.' }
-      }
-
-      const user = { ...users[userIndex], ...updates }
-      users[userIndex] = user
-      writeDevelopmentUsers(users)
-      return { success: true, user }
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Could not save development profile'
-      }
-    }
-  }
-
   const { data, error } = await supabase
     .from('users')
     .update(updates)

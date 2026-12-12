@@ -115,7 +115,7 @@ export default function SubscribePage() {
         body: JSON.stringify({
           plan_type: planId,
           user_id: user!.id,
-          user: { name: user!.name, phone: user!.phone }
+          user: { name: user!.name, email: user!.email, phone: user!.phone }
         })
       })
 
@@ -131,8 +131,8 @@ export default function SubscribePage() {
         data.amount,
         data.plan.name,
         data.user.name,
-        `${data.user.id}@messmate.app`, // placeholder email
-        data.user.phone,
+        data.user.email || `${data.user.id}@messmate.app`,
+        data.user.phone || '',
         async (paymentResponse) => {
           // Payment successful - verify and create subscription
           await handlePaymentSuccess(planId, data.order_id, paymentResponse)

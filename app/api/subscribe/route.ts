@@ -36,13 +36,13 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    let user: { id: string; name: string | null; phone: string }
+    let user: { id: string; name: string | null; email: string | null; phone: string | null }
     if (process.env.NODE_ENV === 'development') {
       const developmentUser = body.user
       if (
         !developmentUser ||
         developmentUser.name !== null && typeof developmentUser.name !== 'string' ||
-        typeof developmentUser.phone !== 'string'
+        developmentUser.phone !== null && typeof developmentUser.phone !== 'string'
       ) {
         return NextResponse.json(
           { error: 'Development checkout requires the signed-in user profile' },
@@ -53,12 +53,13 @@ export async function POST(request: NextRequest) {
       user = {
         id: user_id,
         name: developmentUser.name,
+        email: typeof developmentUser.email === 'string' ? developmentUser.email : null,
         phone: developmentUser.phone
       }
     } else {
       const { data: databaseUser, error: userError } = await supabase
         .from('users')
-        .select('id, name, phone')
+        .select('id, name, email, phone')
         .eq('id', user_id)
         .single()
 
@@ -115,6 +116,7 @@ export async function POST(request: NextRequest) {
       user: {
         id: user.id,
         name: user.name,
+        email: user.email,
         phone: user.phone
       },
       key_id: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID

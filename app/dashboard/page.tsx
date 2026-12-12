@@ -130,7 +130,9 @@ export default function DashboardPage() {
             <h1 className="truncate text-[17px] font-extrabold leading-tight">
               Hi, {user.name || 'MessMate student'}
             </h1>
-            <p className="text-[12px] text-white/85">{formatPhoneDisplay(user.phone)}</p>
+            <p className="text-[12px] text-white/85">
+              {user.email || (user.phone ? formatPhoneDisplay(user.phone) : 'Email account')}
+            </p>
           </div>
           <button
             type="button"

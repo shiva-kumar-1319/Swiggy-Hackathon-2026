@@ -81,7 +81,7 @@ function BookingSheetDialog({ meal, onClose }: { meal: Meal; onClose: () => void
       pickupTime: slotDetails.pickupTime,
       pickupLocation,
       studentName: user.name || 'Student',
-      studentPhone: user.phone,
+      studentPhone: user.phone || '',
     })
 
     setPlacedOrder(order)
