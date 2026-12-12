@@ -39,7 +39,7 @@ EXPOSE 10000
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD-SHELL curl -f "http://localhost:${PORT}/health" || exit 1
+    CMD curl -f "http://localhost:${PORT}/health" || exit 1
 
 # Run the application
 CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port ${PORT}"]
