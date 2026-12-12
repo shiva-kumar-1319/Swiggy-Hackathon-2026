@@ -2,7 +2,8 @@ import { createServerClient, type CookieOptions } from '@supabase/auth-helpers-n
 import { NextResponse, type NextRequest } from 'next/server'
 
 // Paths that require authentication but allow incomplete profiles
-const authRequiredPaths = ['/dashboard', '/menu', '/subscription', '/profile']
+// /dashboard is guarded client-side because dev-mode OTP sessions live in Zustand
+const authRequiredPaths = ['/menu', '/subscription', '/profile']
 
 // Paths that require complete profile
 const profileRequiredPaths = ['/menu', '/subscription']
@@ -55,13 +56,12 @@ export async function middleware(request: NextRequest) {
     // Fetch user profile from database
     const { data: user } = await supabase
       .from('users')
-      .select('name, hostel_block, dietary_pref, budget_range')
+      .select('name, dietary_pref, budget_range')
       .eq('id', session.user.id)
       .single()
 
     const profileComplete = !!(
       user?.name &&
-      user?.hostel_block &&
       user?.dietary_pref &&
       user?.budget_range
     )

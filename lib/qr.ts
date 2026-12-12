@@ -1,4 +1,29 @@
-import crypto from 'crypto'
+// QR payloads use browser-safe base64url helpers so the same code runs on
+// the server, in tests, and inside the student/payment client bundle.
+function encodeBase64Url(value: string): string {
+  const bytes = new TextEncoder().encode(value)
+  let binary = ''
+  bytes.forEach((byte) => {
+    binary += String.fromCharCode(byte)
+  })
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function decodeBase64Url(value: string): string {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/')
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4)
+  const binary = atob(padded)
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
+  return new TextDecoder().decode(bytes)
+}
+
+function createNonce(): string {
+  const bytes = new Uint8Array(8)
+  globalThis.crypto.getRandomValues(bytes)
+  return Array.from(bytes)
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('')
+}
 
 // QR code data structure
 export interface QRCodeData {
@@ -24,13 +49,13 @@ export function generateQRCodeString(data: QRCodeData): string {
   
   // Encode as base64 URL-safe string
   const jsonString = JSON.stringify(payload)
-  return Buffer.from(jsonString).toString('base64url')
+  return encodeBase64Url(jsonString)
 }
 
 // Parse QR code string back to data
 export function parseQRCodeString(qrString: string): QRCodeData | null {
   try {
-    const jsonString = Buffer.from(qrString, 'base64url').toString('utf-8')
+    const jsonString = decodeBase64Url(qrString)
     const payload = JSON.parse(jsonString)
     
     return {
@@ -54,7 +79,7 @@ export function createSubscriptionQRCode(
   durationDays: number = 30
 ): string {
   const now = Date.now()
-  const nonce = crypto.randomBytes(8).toString('hex')
+  const nonce = createNonce()
   
   return generateQRCodeString({
     subscriptionId,

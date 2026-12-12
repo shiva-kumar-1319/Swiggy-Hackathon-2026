@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { connection, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import {
   addBatchJob,
@@ -60,6 +60,7 @@ function parseStatus(value: string | null): BatchStatus | undefined | null {
  */
 export async function GET(request: Request) {
   try {
+    await connection()
     const { searchParams } = new URL(request.url)
     const status = parseStatus(searchParams.get('status'))
 

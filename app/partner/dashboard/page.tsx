@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { useForm, useFieldArray } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import {
@@ -14,7 +14,9 @@ import {
   ResponsiveContainer,
   Legend
 } from 'recharts'
-import { CUISINE_TYPES, TIME_SLOTS, type CuisineType, type TimeSlot } from '@/lib/validations/meal'
+import { CUISINE_TYPES, TIME_SLOTS, createMealSchema, type CuisineType, type TimeSlot } from '@/lib/validations/meal'
+import { LoadingSkeleton } from '@/components/LoadingSkeleton'
+import { EmptyState } from '@/components/EmptyState'
 
 // Meal type for display
 interface Meal {
@@ -97,36 +99,63 @@ export default function PartnerDashboard() {
     mode: 'onChange'
   })
 
-  const { fields: slotFields, append: appendSlot, remove: removeSlot } = useFieldArray({
-    control: form.control,
-    name: 'available_slots'
-  })
+  const selectedSlots = useWatch({ control: form.control, name: 'available_slots' }) as TimeSlot[]
 
-  // Fetch meals from API
+  // Primitive arrays are easier to manage through setValue than useFieldArray
+  const appendSlot = (slot: TimeSlot) => {
+    form.setValue('available_slots', [...selectedSlots, slot], {
+      shouldDirty: true,
+      shouldValidate: true
+    })
+  }
+
+  const removeSlot = (index: number) => {
+    form.setValue(
+      'available_slots',
+      selectedSlots.filter((_, slotIndex) => slotIndex !== index),
+      { shouldDirty: true, shouldValidate: true }
+    )
+  }
+
+  // Pure request helper keeps state updates out of effect bodies
+  const requestMeals = useCallback(async (): Promise<MealsResponse> => {
+    const response = await fetch(`/api/meals?restaurant_id=${DEFAULT_RESTAURANT_ID}`)
+    const data: MealsResponse | ApiError = await response.json()
+
+    if (!response.ok) {
+      throw new Error((data as ApiError).error || 'Failed to fetch meals')
+    }
+
+    return data as MealsResponse
+  }, [])
+
+  // Fetch meals from API for user-triggered refreshes
   const fetchMeals = useCallback(async () => {
     setIsLoading(true)
     setError(null)
-    
+
     try {
-      const response = await fetch(`/api/meals?restaurant_id=${DEFAULT_RESTAURANT_ID}`)
-      const data: MealsResponse | ApiError = await response.json()
-      
-      if (!response.ok) {
-        throw new Error((data as ApiError).error || 'Failed to fetch meals')
-      }
-      
-      setMeals((data as MealsResponse).meals)
+      const data = await requestMeals()
+      setMeals(data.meals)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch meals')
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [requestMeals])
 
-  // Load meals on mount
+  // Load meals on mount without a synchronous setState in the effect
   useEffect(() => {
-    fetchMeals()
-  }, [fetchMeals])
+    void requestMeals()
+      .then((data) => {
+        setMeals(data.meals)
+        setError(null)
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : 'Failed to fetch meals')
+      })
+      .finally(() => setIsLoading(false))
+  }, [requestMeals])
 
   // Show toast notification
   const showToast = useCallback((message: string, type: 'success' | 'error') => {
@@ -284,8 +313,8 @@ export default function PartnerDashboard() {
                 <XAxis dataKey="day" stroke="#6b7280" fontSize={12} />
                 <YAxis stroke="#6b7280" fontSize={12} />
                 <Tooltip 
-                  formatter={(value: number) => [`${value} orders`, 'Orders']}
-                  labelFormatter={(day: string) => `Day: ${day}`}
+                  formatter={(value) => [`${Number(value ?? 0)} orders`, 'Orders']}
+                  labelFormatter={(day) => `Day: ${String(day)}`}
                 />
                 <Legend />
                 <Bar dataKey="predicted" fill="#fc8019" name="Predicted Demand" radius={[4, 4, 0, 0]} />
@@ -321,28 +350,22 @@ export default function PartnerDashboard() {
           </div>
 
           {/* Loading State */}
-          {isLoading && (
-            <div className="bg-white rounded-card shadow-sm border border-gray-200 p-8 text-center">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto" />
-              <p className="mt-4 text-gray-500">Loading meals...</p>
-            </div>
-          )}
+          {isLoading && <LoadingSkeleton variant="table" rows={4} />}
 
           {/* Empty State */}
           {!isLoading && meals.length === 0 && (
-            <div className="bg-white rounded-card shadow-sm border border-gray-200 p-12 text-center">
-              <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-              </svg>
-              <h3 className="mt-4 text-lg font-medium text-gray-900">No meals yet</h3>
-              <p className="mt-2 text-gray-500">Get started by adding your first meal</p>
-              <button
-                onClick={() => setShowForm(true)}
-                className="mt-4 px-4 py-2 bg-primary text-white font-medium rounded-button hover:bg-primary-hover transition-colors"
-              >
-                Add Your First Meal
-              </button>
-            </div>
+            <EmptyState
+              title="No meals yet"
+              description="Add your first meal to start receiving student orders."
+              action={
+                <button
+                  onClick={() => setShowForm(true)}
+                  className="px-4 py-2 bg-primary text-white font-medium rounded-button hover:bg-primary-hover transition-colors"
+                >
+                  Add Your First Meal
+                </button>
+              }
+            />
           )}
 
           {/* Meals Table */}
@@ -517,14 +540,14 @@ export default function PartnerDashboard() {
                     Nutrition Info (Optional)
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {[
+                    {([
                       { key: 'calories', label: 'Calories', unit: 'kcal' },
                       { key: 'protein', label: 'Protein', unit: 'g' },
                       { key: 'carbs', label: 'Carbs', unit: 'g' },
                       { key: 'fat', label: 'Fat', unit: 'g' },
                       { key: 'fiber', label: 'Fiber', unit: 'g' },
                       { key: 'sugar', label: 'Sugar', unit: 'g' }
-                    ].map(({ key, label, unit }) => (
+                    ] as const).map(({ key, label, unit }) => (
                       <div key={key}>
                         <label className="block text-xs text-gray-500 mb-1">{label} ({unit})</label>
                         <input
@@ -550,7 +573,7 @@ export default function PartnerDashboard() {
                     <button
                       type="button"
                       onClick={() => appendSlot(TIME_SLOTS[0])}
-                      disabled={slotFields.length >= TIME_SLOTS.length || isSubmitting}
+                       disabled={selectedSlots.length >= TIME_SLOTS.length || isSubmitting}
                       className="px-3 py-1 text-sm font-medium text-primary hover:text-primary-hover hover:bg-primary-soft rounded-button transition-colors disabled:opacity-50"
                     >
                       + Add Slot
@@ -558,21 +581,21 @@ export default function PartnerDashboard() {
                   </div>
                   
                   <div className="space-y-2">
-                    {slotFields.map((field, index) => (
-                      <div key={field.id} className="flex items-center gap-2">
+                    {selectedSlots.map((slot, index) => (
+                      <div key={`${slot}-${index}`} className="flex items-center gap-2">
                         <select
                           {...form.register(`available_slots.${index}`)}
                           className="flex-1 px-3 py-2 border border-gray-300 rounded-button focus:ring-2 focus:ring-primary focus:border-primary"
                           disabled={isSubmitting}
                         >
                           <option value="">Select time slot</option>
-                          {TIME_SLOTS.filter(slot => 
-                            !slotFields.some((f, i) => i !== index && form.watch(`available_slots.${i}`) === slot)
-                          ).map((slot) => (
-                            <option key={slot} value={slot}>{slot}</option>
+                          {TIME_SLOTS.filter(candidate =>
+                            !selectedSlots.some((value, slotIndex) => slotIndex !== index && value === candidate)
+                          ).map((candidate) => (
+                            <option key={candidate} value={candidate}>{candidate}</option>
                           ))}
                         </select>
-                        {slotFields.length > 1 && (
+                        {selectedSlots.length > 1 && (
                           <button
                             type="button"
                             onClick={() => removeSlot(index)}
@@ -594,7 +617,7 @@ export default function PartnerDashboard() {
                     </p>
                   )}
 
-                  {slotFields.length === 0 && (
+                  {selectedSlots.length === 0 && (
                     <p className="mt-2 text-sm text-gray-500">Click &apos;Add Slot&apos; to add available delivery times</p>
                   )}
                 </div>

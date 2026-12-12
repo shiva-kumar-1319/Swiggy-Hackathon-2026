@@ -9,8 +9,9 @@ numpy==1.26.4
 pandas==2.2.3
 python-dateutil==2.9.0.post0
 
-# Optional: TensorFlow for LSTM (will be available in Docker)
-# tensorflow==2.17.0
+# TensorFlow LSTM runtime (version depends on the Python runtime)
+tensorflow==2.17.0; python_version < "3.12"
+tensorflow==2.22.0; python_version >= "3.12"
 
 # Utilities
 python-dotenv==1.0.1

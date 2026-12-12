@@ -36,32 +36,64 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Verify user exists in database
-    const { data: user, error: userError } = await supabase
-      .from('users')
-      .select('id, name, phone')
-      .eq('id', user_id)
-      .single()
+    let user: { id: string; name: string | null; phone: string }
+    if (process.env.NODE_ENV === 'development') {
+      const developmentUser = body.user
+      if (
+        !developmentUser ||
+        developmentUser.name !== null && typeof developmentUser.name !== 'string' ||
+        typeof developmentUser.phone !== 'string'
+      ) {
+        return NextResponse.json(
+          { error: 'Development checkout requires the signed-in user profile' },
+          { status: 400 }
+        )
+      }
 
-    if (userError || !user) {
-      return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
-      )
+      user = {
+        id: user_id,
+        name: developmentUser.name,
+        phone: developmentUser.phone
+      }
+    } else {
+      const { data: databaseUser, error: userError } = await supabase
+        .from('users')
+        .select('id, name, phone')
+        .eq('id', user_id)
+        .single()
+
+      if (userError || !databaseUser) {
+        return NextResponse.json(
+          { error: 'User not found' },
+          { status: 404 }
+        )
+      }
+
+      const { data: existingSub } = await supabase
+        .from('subscriptions')
+        .select('id, status')
+        .eq('user_id', user_id)
+        .eq('status', 'active')
+        .single()
+
+      if (existingSub) {
+        return NextResponse.json(
+          { error: 'User already has an active subscription' },
+          { status: 400 }
+        )
+      }
+
+      user = databaseUser
     }
 
-    // Check if user already has an active subscription
-    const { data: existingSub } = await supabase
-      .from('subscriptions')
-      .select('id, status')
-      .eq('user_id', user_id)
-      .eq('status', 'active')
-      .single()
-
-    if (existingSub) {
+    if (
+      process.env.NODE_ENV === 'development' &&
+      (!process.env.RAZORPAY_KEY_ID?.startsWith('rzp_test_') ||
+        !process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID?.startsWith('rzp_test_'))
+    ) {
       return NextResponse.json(
-        { error: 'User already has an active subscription' },
-        { status: 400 }
+        { error: 'Development checkout requires Razorpay test-mode keys' },
+        { status: 503 }
       )
     }
 
@@ -120,6 +152,14 @@ export async function PUT(request: NextRequest) {
       )
     }
 
+    const validPlans: PlanType[] = ['basic', 'pro', 'gym']
+    if (!validPlans.includes(plan_type)) {
+      return NextResponse.json(
+        { error: 'Invalid plan type. Must be: basic, pro, or gym' },
+        { status: 400 }
+      )
+    }
+
     // Verify payment signature
     const { verifyPaymentSignature } = await import('@/lib/razorpay')
     const isValidSignature = verifyPaymentSignature(
@@ -152,6 +192,25 @@ export async function PUT(request: NextRequest) {
       30 // 30 days
     )
 
+    if (process.env.NODE_ENV === 'development') {
+      return NextResponse.json({
+        success: true,
+        subscription: {
+          id: subscriptionId,
+          plan_type,
+          status: 'active',
+          qr_code: qrCode,
+          start_date: startDate.toISOString(),
+          end_date: endDate.toISOString()
+        },
+        payment: {
+          razorpay_order_id,
+          razorpay_payment_id,
+          amount: plan.price
+        }
+      })
+    }
+
     // Create subscription record in database
     const { data: subscription, error: subError } = await supabase
       .from('subscriptions')
@@ -160,7 +219,7 @@ export async function PUT(request: NextRequest) {
         user_id,
         plan_type,
         status: 'active',
-        qr_code,
+        qr_code: qrCode,
         start_date: startDate.toISOString(),
         end_date: endDate.toISOString()
       })

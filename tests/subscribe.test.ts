@@ -1,14 +1,11 @@
-import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { 
   SUBSCRIPTION_PLANS, 
   getPlan, 
   getAllPlans, 
-  type PlanType, 
-  type SubscriptionPlan,
   createSubscriptionOrder,
   verifyPaymentSignature,
   verifyWebhookSignature,
-  type RazorpayOrderResponse
 } from '@/lib/razorpay'
 import { 
   createSubscriptionQRCode, 
@@ -19,7 +16,6 @@ import {
   isSubscriptionActive,
   getDaysRemaining,
   type QRCodeData,
-  type SubscriptionStatus
 } from '@/lib/qr'
 
 // Mock environment variables
@@ -63,7 +59,10 @@ vi.mock('razorpay', () => {
   })
 
   // Create a proper constructor function that can be called with `new`
-  function MockRazorpay(config: { key_id: string; key_secret: string }) {
+  function MockRazorpay(
+    this: { config: { key_id: string; key_secret: string }; orders: { create: typeof mockRazorpayOrdersCreate } },
+    config: { key_id: string; key_secret: string }
+  ) {
     this.config = config
     this.orders = {
       create: mockRazorpayOrdersCreate

@@ -34,8 +34,14 @@ CREATE TABLE meals (
   cuisine_type TEXT,
   nutrition_info JSONB,
   available_slots INTEGER DEFAULT 0,
+  time_slots TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
   max_capacity INTEGER NOT NULL,
   hygiene_score NUMERIC(3,1) DEFAULT 0.0,
+  dietary_pref TEXT NOT NULL DEFAULT 'veg' CHECK (dietary_pref IN ('veg', 'non_veg', 'vegan')),
+  image_url TEXT NOT NULL DEFAULT '',
+  avg_rating NUMERIC(2,1) NOT NULL DEFAULT 0 CHECK (avg_rating >= 0 AND avg_rating <= 5),
+  rating_count INTEGER NOT NULL DEFAULT 0 CHECK (rating_count >= 0),
+  delivery_eta_minutes INTEGER NOT NULL DEFAULT 30 CHECK (delivery_eta_minutes BETWEEN 5 AND 180),
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -43,7 +49,7 @@ CREATE TABLE meals (
 CREATE TABLE subscriptions (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-  plan_type TEXT NOT NULL CHECK (plan_type IN ('basic', 'pro', 'premium')),
+  plan_type TEXT NOT NULL CHECK (plan_type IN ('basic', 'pro', 'gym')),
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'cancelled', 'expired')),
   qr_code TEXT,
   start_date TIMESTAMPTZ,
@@ -91,6 +97,7 @@ CREATE INDEX idx_subscriptions_user_id ON subscriptions(user_id);
 CREATE INDEX idx_subscriptions_status ON subscriptions(status);
 CREATE INDEX idx_meals_restaurant_id ON meals(restaurant_id);
 CREATE INDEX idx_meals_available_slots ON meals(available_slots);
+CREATE INDEX idx_meals_dietary_availability ON meals(dietary_pref, available_slots);
 CREATE INDEX idx_meal_ratings_meal_id ON meal_ratings(meal_id);
 CREATE INDEX idx_meal_ratings_user_id ON meal_ratings(user_id);
 CREATE INDEX idx_delivery_batches_hostel_block ON delivery_batches(hostel_block);

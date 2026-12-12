@@ -31,6 +31,12 @@ export async function PATCH(
     }
 
     const { id: _id, ...updateData } = validation.data
+    void _id
+    const databaseUpdate: Record<string, unknown> = { ...updateData }
+    if (updateData.available_slots) {
+      databaseUpdate.time_slots = updateData.available_slots
+      delete databaseUpdate.available_slots
+    }
 
     // Check if meal exists
     const { data: existingMeal, error: fetchError } = await supabase
@@ -49,7 +55,7 @@ export async function PATCH(
     // Update meal
     const { data: meal, error } = await supabase
       .from('meals')
-      .update(updateData)
+      .update(databaseUpdate)
       .eq('id', id)
       .select(`
         id,
@@ -59,6 +65,7 @@ export async function PATCH(
         cuisine_type,
         nutrition_info,
         available_slots,
+        time_slots,
         max_capacity,
         hygiene_score,
         created_at
@@ -73,7 +80,12 @@ export async function PATCH(
       )
     }
 
-    return NextResponse.json({ meal })
+    return NextResponse.json({
+      meal: {
+        ...meal,
+        available_slots: meal.time_slots || []
+      }
+    })
   } catch (error) {
     console.error('PATCH /api/meals/[id] error:', error)
     return NextResponse.json(

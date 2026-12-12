@@ -34,8 +34,14 @@ export type Meal = {
   cuisine_type: string | null
   nutrition_info: Record<string, unknown> | null
   available_slots: number
+  time_slots: string[]
   max_capacity: number
   hygiene_score: number
+  dietary_pref: 'veg' | 'non_veg' | 'vegan'
+  image_url: string
+  avg_rating: number
+  rating_count: number
+  delivery_eta_minutes: number
   created_at: string
 }
 

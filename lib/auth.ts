@@ -11,6 +11,7 @@ export type Session = {
 // Mock OTP store for development mode (replaces Twilio)
 // In production, replace with actual Twilio/Supabase SMS provider
 const mockOTPStore = new Map<string, { code: string; expiresAt: number }>()
+const DEV_USERS_STORAGE_KEY = 'messmate_dev_users'
 
 // Export for testing purposes
 export function __clearMockOTPStore(): void {
@@ -24,6 +25,47 @@ export function __getMockOTPStore(): Map<string, { code: string; expiresAt: numb
 // Development mode flag - set to false in production
 function isDevMode(): boolean {
   return process.env.NODE_ENV === 'development'
+}
+
+function isUser(value: unknown): value is User {
+  if (typeof value !== 'object' || value === null) return false
+
+  const user = value as Record<string, unknown>
+  return (
+    typeof user.id === 'string' &&
+    typeof user.phone === 'string' &&
+    (typeof user.name === 'string' || user.name === null) &&
+    (typeof user.hostel_block === 'string' || user.hostel_block === null) &&
+    (typeof user.dietary_pref === 'string' || user.dietary_pref === null) &&
+    (typeof user.budget_range === 'string' || user.budget_range === null) &&
+    typeof user.created_at === 'string'
+  )
+}
+
+function readDevelopmentUsers(): User[] {
+  if (typeof window === 'undefined') return []
+
+  const stored = localStorage.getItem(DEV_USERS_STORAGE_KEY)
+  if (!stored) return []
+
+  let users: unknown
+  try {
+    users = JSON.parse(stored)
+  } catch {
+    throw new Error('Saved development profiles are invalid. Clear this site’s local storage and try again.')
+  }
+
+  if (!Array.isArray(users) || !users.every(isUser)) {
+    throw new Error('Saved development profiles are invalid. Clear this site’s local storage and try again.')
+  }
+
+  return users
+}
+
+function writeDevelopmentUsers(users: User[]): void {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(DEV_USERS_STORAGE_KEY, JSON.stringify(users))
+  }
 }
 
 /**
@@ -93,36 +135,36 @@ export async function verifyOTP(phone: string, otp: string): Promise<{ success: 
       return { success: false, error: 'Invalid OTP' }
     }
     
-    // OTP verified - clean up and create/get user
-    mockOTPStore.delete(normalizedPhone)
-    
-    // Get or create user in database
-    const { data: existingUser, error: fetchError } = await supabase
-      .from('users')
-      .select('*')
-      .eq('phone', normalizedPhone)
-      .single()
-    
-    if (fetchError && fetchError.code !== 'PGRST116') { // PGRST116 = no rows returned
-      return { success: false, error: fetchError.message }
-    }
-    
-    let user = existingUser
-    
-    if (!user) {
-      // Create new user profile
-      const { data: newUser, error: createError } = await supabase
-        .from('users')
-        .insert({ phone: normalizedPhone })
-        .select()
-        .single()
-      
-      if (createError) {
-        return { success: false, error: createError.message }
+    let users: User[]
+    try {
+      users = readDevelopmentUsers()
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Could not load development profiles'
       }
-      
-      user = newUser
     }
+
+    let user = users.find((storedUser) => storedUser.phone === normalizedPhone)
+    if (!user) {
+      user = {
+        id: crypto.randomUUID(),
+        phone: normalizedPhone,
+        name: null,
+        hostel_block: null,
+        dietary_pref: null,
+        budget_range: null,
+        created_at: new Date().toISOString()
+      }
+
+      try {
+        writeDevelopmentUsers([...users, user])
+      } catch {
+        return { success: false, error: 'Could not save development profile in this browser' }
+      }
+    }
+
+    mockOTPStore.delete(normalizedPhone)
     
     // Create a mock session for dev mode
     const mockSession = {
@@ -145,18 +187,43 @@ export async function verifyOTP(phone: string, otp: string): Promise<{ success: 
     return { success: false, error: error?.message || 'Invalid OTP' }
   }
 
-  // Get user profile from database
-  const { data: user, error: userError } = await supabase
+  // Get the profile, creating it on first sign-in while the verified session is active.
+  const { data: existingUser, error: userError } = await supabase
     .from('users')
     .select('*')
     .eq('id', data.user.id)
     .single()
 
-  if (userError) {
+  if (userError && userError.code !== 'PGRST116') {
     return { success: false, error: userError.message }
   }
 
-  return { success: true, user, session: data.session }
+  let user = existingUser
+  if (!user) {
+    const { data: newUser, error: createError } = await supabase
+      .from('users')
+      .insert({
+        id: data.user.id,
+        phone: data.user.phone ?? normalizedPhone
+      })
+      .select('*')
+      .single()
+
+    if (createError) {
+      return { success: false, error: createError.message }
+    }
+    user = newUser
+  }
+
+  const session: Session | undefined = data.session
+    ? {
+        user: { id: data.user.id, phone: data.user.phone ?? normalizedPhone },
+        access_token: data.session.access_token,
+        expires_at: data.session.expires_at ?? Math.floor(Date.now() / 1000) + 3600
+      }
+    : undefined
+
+  return { success: true, user, session }
 }
 
 /**
@@ -169,12 +236,8 @@ export async function getSession(): Promise<{ user: User | null; session: Sessio
       const stored = localStorage.getItem('messmate_session')
       if (stored) {
         try {
-          const session = JSON.parse(stored)
-          const { data: user } = await supabase
-            .from('users')
-            .select('*')
-            .eq('id', session.user.id)
-            .single()
+          const session: Session = JSON.parse(stored)
+          const user = readDevelopmentUsers().find((storedUser) => storedUser.id === session.user.id) ?? null
           return { user, session }
         } catch {
           // Invalid session, clear it
@@ -198,7 +261,13 @@ export async function getSession(): Promise<{ user: User | null; session: Sessio
     .eq('id', session.user.id)
     .single()
 
-  return { user, session }
+  const appSession: Session = {
+    user: { id: session.user.id, phone: session.user.phone ?? '' },
+    access_token: session.access_token,
+    expires_at: session.expires_at ?? Math.floor(Date.now() / 1000) + 3600
+  }
+
+  return { user, session: appSession }
 }
 
 /**
@@ -217,13 +286,12 @@ export async function signOut(): Promise<{ success: boolean; error?: string }> {
 }
 
 /**
- * Check if user profile is complete (has name, hostel_block, dietary_pref, budget_range)
+ * Check if user profile is complete (has name, dietary_pref, budget_range)
  */
 export function isProfileComplete(user: User | null): boolean {
   if (!user) return false
   return !!(
     user.name &&
-    user.hostel_block &&
     user.dietary_pref &&
     user.budget_range
   )
@@ -234,8 +302,28 @@ export function isProfileComplete(user: User | null): boolean {
  */
 export async function updateProfile(
   userId: string,
-  updates: Partial<Pick<User, 'name' | 'hostel_block' | 'dietary_pref' | 'budget_range'>>
+  updates: Partial<Pick<User, 'name' | 'dietary_pref' | 'budget_range'>>
 ): Promise<{ success: boolean; user?: User; error?: string }> {
+  if (isDevMode()) {
+    try {
+      const users = readDevelopmentUsers()
+      const userIndex = users.findIndex((storedUser) => storedUser.id === userId)
+      if (userIndex === -1) {
+        return { success: false, error: 'Development profile not found. Please sign in again.' }
+      }
+
+      const user = { ...users[userIndex], ...updates }
+      users[userIndex] = user
+      writeDevelopmentUsers(users)
+      return { success: true, user }
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Could not save development profile'
+      }
+    }
+  }
+
   const { data, error } = await supabase
     .from('users')
     .update(updates)

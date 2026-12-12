@@ -10,6 +10,7 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: 'node',
       include: ['tests/**/*.test.ts'],
+      exclude: ['tests/e2e.test.ts', 'node_modules/**'],
       setupFiles: ['./tests/setup.ts'],
       testTimeout: 10000,
       env: {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { verifyWebhookSignature, type RazorpayWebhookPayload, type WebhookEvent } from '@/lib/razorpay'
+import { verifyWebhookSignature, type RazorpayWebhookPayload } from '@/lib/razorpay'
 
 // Initialize Supabase client with service role for server-side operations
 const supabase = createClient(

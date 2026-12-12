@@ -1,7 +1,17 @@
 @import "tailwindcss";
 
-/* MessMate design tokens inspired by Swiggy's warm orange palette */
+/* MessMate design tokens — Swiggy's exact warm palette */
 @theme {
+  --color-swiggy: #fc8019;
+  --color-swiggy-dark: #e26a0a;
+  --color-background: #f5f5f5;
+  --color-card: #ffffff;
+  --color-text: #3d4152;
+  --color-text-secondary: #686b78;
+  --color-veg: #60b246;
+  --color-non-veg: #e23744;
+  --color-vegan: #8b5cf6;
+
   --color-primary: #fc8019;
   --color-primary-hover: #e26a0a;
   --color-primary-soft: #fff3e8;
@@ -12,31 +22,154 @@
   --color-success: #60b246;
   --color-danger: #e23744;
   --color-warning: #db7c38;
-  --font-sans: "Proxima Nova", "Segoe UI", system-ui, -apple-system, sans-serif;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
   --radius-button: 4px;
   --radius-card: 8px;
+
   --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
-/* Base page styling shared by every route */
 :root {
   --background: #f5f5f5;
   --foreground: #3d4152;
 }
 
+html {
+  -webkit-tap-highlight-color: transparent;
+  text-rendering: optimizeLegibility;
+}
+
 body {
-  background-color: var(--color-surface-muted);
-  color: var(--color-ink);
+  background-color: var(--color-background);
+  color: var(--color-text);
   font-family: var(--font-sans);
+  overscroll-behavior-y: none;
 }
 
-/* Keyboard focus stays visible without disrupting the visual design */
 :focus-visible {
-  outline-color: var(--color-primary);
+  outline-color: var(--color-swiggy);
 }
 
-/* Keep native form controls aligned with the warm brand palette */
 ::selection {
   background-color: var(--color-primary-soft);
-  color: var(--color-primary-hover);
+  color: var(--color-swiggy-dark);
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+@keyframes messmate-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@keyframes mm-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mm-slide-up {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes mm-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes mm-pop {
+  0% {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@layer utilities {
+  .scrollbar-hide {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  .animate-fadeIn {
+    animation: mm-fade-in 0.3s ease-in both;
+  }
+
+  .animate-slideUp {
+    animation: mm-slide-up 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: transform;
+  }
+
+  .animate-pop {
+    animation: mm-pop 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .skeleton {
+    background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+    background-size: 200% 100%;
+    animation: mm-shimmer 1.5s infinite;
+  }
+
+  .skeleton-shimmer {
+    background: linear-gradient(
+      90deg,
+      #fff3e8 25%,
+      #ffe0c2 37%,
+      #fff3e8 63%
+    );
+    background-size: 400% 100%;
+    animation: messmate-shimmer 1.4s ease-in-out infinite;
+  }
+
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .gpu-layer {
+    transform: translateZ(0);
+    will-change: transform;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .skeleton-shimmer,
+  .animate-fadeIn,
+  .animate-slideUp,
+  .animate-pop {
+    animation: none;
+  }
 }

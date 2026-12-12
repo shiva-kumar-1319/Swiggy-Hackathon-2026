@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { connection, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
 // Service-role access lets admins aggregate every subscription and batch
@@ -302,6 +302,7 @@ function parseAsOf(value: string | null): Date | null {
  */
 export async function GET(request: Request) {
   try {
+    await connection()
     const { searchParams } = new URL(request.url)
     const now = parseAsOf(searchParams.get('as_of'))
 

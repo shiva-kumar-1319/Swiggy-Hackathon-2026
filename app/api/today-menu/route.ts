@@ -1,77 +1,149 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { connection, NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { normalizeDietaryPreference } from '@/lib/menuCatalog'
+import type { MenuMeal } from '@/lib/types/meal'
 
-// Initialize Supabase client with service role for server-side operations
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 )
 
+interface MealRow {
+  id: string
+  restaurant_id: string
+  name: string
+  price: number
+  created_at: string
+  cuisine_type: string | null
+  nutrition_info: Record<string, number> | null
+  time_slots: string[] | null
+  available_slots: number
+  max_capacity: number
+  hygiene_score: number
+  dietary_pref: 'veg' | 'non_veg' | 'vegan'
+  image_url: string | null
+  avg_rating: number
+  rating_count: number
+  delivery_eta_minutes: number
+  restaurants: {
+    name: string
+    address: string
+  } | Array<{
+    name: string
+    address: string
+  }> | null
+}
+
 /**
  * GET /api/today-menu
- * Fetch personalized menu for the authenticated user
- * Query params: user_id (required)
- * Calls FastAPI /personalize-menu endpoint for personalization
+ * Fetch a menu whose database results are restricted to the student's diet.
  */
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url)
-    const userId = searchParams.get('user_id')
+    await connection()
+    const userId = new URL(request.url).searchParams.get('user_id')
 
     if (!userId) {
-      return NextResponse.json(
-        { error: 'user_id is required' },
-        { status: 400 }
-      )
+      return NextResponse.json({ error: 'user_id is required' }, { status: 400 })
     }
 
-    // Verify user exists and has active subscription
-    const { data: subscription, error: subError } = await supabase
+    const { data: subscription, error: subscriptionError } = await supabase
       .from('subscriptions')
-      .select('id, plan_type, status, user_id')
+      .select('id, plan_type, status, user_id, qr_code')
       .eq('user_id', userId)
       .eq('status', 'active')
       .single()
 
-    if (subError || !subscription) {
-      return NextResponse.json(
-        { error: 'No active subscription found' },
-        { status: 404 }
-      )
+    if (subscriptionError || !subscription) {
+      return NextResponse.json({ error: 'No active subscription found' }, { status: 404 })
     }
 
-    // Get user profile for dietary preferences and budget
     const { data: user, error: userError } = await supabase
       .from('users')
-      .select('id, name, dietary_pref, budget_range, hostel_block')
+      .select('id, name, dietary_pref, budget_range')
       .eq('id', userId)
       .single()
 
     if (userError || !user) {
-      return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
-      )
+      return NextResponse.json({ error: 'User not found' }, { status: 404 })
     }
 
-    // Call FastAPI personalization endpoint
-    const fastApiUrl = process.env.FASTAPI_URL || 'http://localhost:8000'
-
-    interface RecommendedMeal {
-      meal_id: string
-      name: string
-      cuisine_type: string
-      price: number
-      hygiene_score: number
-      nutrition_info: Record<string, number> | null
-      available_slots: string[]
-      match_score: number
-      match_reasons: string[]
+    const dietaryPreference = normalizeDietaryPreference(user.dietary_pref)
+    if (!dietaryPreference) {
+      return NextResponse.json({ error: 'A valid dietary preference is required' }, { status: 400 })
     }
 
-    let recommendedMeals: RecommendedMeal[] = []
+    const maxPrice = user.budget_range === '1500-2000'
+      ? 180
+      : user.budget_range === '2000-2500'
+        ? 220
+        : 250
+
+    const { data: databaseMeals, error: mealsError } = await supabase
+      .from('meals')
+      .select(`
+        id,
+        restaurant_id,
+        name,
+        price,
+        created_at,
+        cuisine_type,
+        nutrition_info,
+        time_slots,
+        available_slots,
+        max_capacity,
+        hygiene_score,
+        dietary_pref,
+        image_url,
+        avg_rating,
+        rating_count,
+        delivery_eta_minutes,
+        restaurants (
+          name,
+          address
+        )
+      `)
+      .eq('dietary_pref', dietaryPreference)
+      .lte('price', maxPrice)
+      .gt('available_slots', 0)
+      .order('avg_rating', { ascending: false })
+      .limit(30)
+
+    if (mealsError) {
+      console.error('Database meals fetch error:', mealsError)
+      return NextResponse.json({ error: 'Failed to fetch meals' }, { status: 500 })
+    }
+
+    const mealRows = (databaseMeals || []) as unknown as MealRow[]
+    const mealById = new Map<string, MenuMeal>()
+    for (const row of mealRows) {
+      const restaurant = Array.isArray(row.restaurants) ? row.restaurants[0] : row.restaurants
+      mealById.set(row.id, {
+        id: row.id,
+        restaurant_id: row.restaurant_id,
+        name: row.name,
+        price: Number(row.price),
+        cuisine_type: row.cuisine_type || 'other',
+        nutrition_info: row.nutrition_info,
+        available_slots: row.time_slots || [],
+        max_capacity: row.max_capacity,
+        hygiene_score: Number(row.hygiene_score),
+        dietary_pref: row.dietary_pref,
+        created_at: row.created_at,
+        image_url: row.image_url,
+        average_rating: Number(row.avg_rating),
+        rating_count: row.rating_count,
+        delivery_eta_minutes: row.delivery_eta_minutes,
+        restaurant_name: restaurant?.name || 'Campus restaurant',
+        restaurant_location: restaurant?.address || 'Campus location',
+        match_score: Number(row.avg_rating) / 5,
+        match_reasons: ['Fits your dietary preference', 'Available for delivery']
+      })
+    }
+
+    let rankedIds: string[] = []
     try {
-      const response = await fetch(`${fastApiUrl}/personalize-menu`, {
+      const response = await fetch(`${process.env.FASTAPI_URL || 'http://localhost:8000'}/personalize-menu`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -82,95 +154,46 @@ export async function GET(request: NextRequest) {
           excluded_ingredients: null,
           top_k: 10
         }),
-        // Timeout after 5 seconds
         signal: AbortSignal.timeout(5000)
       })
 
       if (response.ok) {
         const data = await response.json()
-        recommendedMeals = data.recommended_meals || []
+        if (Array.isArray(data.recommended_meals)) {
+          rankedIds = Array.from(new Set(data.recommended_meals
+            .map((meal: { meal_id?: unknown }) => meal?.meal_id)
+            .filter((id: unknown): id is string => typeof id === 'string' && mealById.has(id))))
+        }
       }
     } catch (error) {
-      console.warn('FastAPI personalization failed, falling back to database:', error)
+      console.warn('FastAPI personalization failed; using dietary-filtered database order:', error)
     }
 
-    // If personalization failed or returned empty, fallback to database meals
-    if (recommendedMeals.length === 0) {
-      const { data: meals, error: mealsError } = await supabase
-        .from('meals')
-        .select(`
-          id,
-          restaurant_id,
-          name,
-          price,
-          cuisine_type,
-          nutrition_info,
-          available_slots,
-          max_capacity,
-          hygiene_score,
-          dietary_pref,
-          created_at,
-          restaurants (
-            id,
-            name,
-            address,
-            avg_hygiene_score
-          )
-        `)
-        .eq('dietary_pref', user.dietary_pref === 'non_veg' ? 'non_veg' : user.dietary_pref)
-        .lte('price', user.budget_range === '1500-2000' ? 180 : user.budget_range === '2000-2500' ? 220 : 250)
-        .gt('available_slots', '{}')
-        .order('hygiene_score', { ascending: false })
-        .limit(10)
+    const rankedSet = new Set(rankedIds)
+    const meals = [
+      ...rankedIds.map((id) => mealById.get(id)!),
+      ...Array.from(mealById.values()).filter((meal) => !rankedSet.has(meal.id))
+    ]
 
-      if (mealsError) {
-        console.error('Database meals fetch error:', mealsError)
-        return NextResponse.json(
-          { error: 'Failed to fetch meals' },
-          { status: 500 }
-        )
-      }
-
-      // Map database meals to expected format
-      recommendedMeals = (meals || []).map(meal => ({
-        meal_id: meal.id,
-        name: meal.name,
-        cuisine_type: meal.cuisine_type,
-        price: meal.price,
-        hygiene_score: meal.hygiene_score,
-        nutrition_info: meal.nutrition_info,
-        available_slots: meal.available_slots,
-        match_score: meal.hygiene_score / 5.0,
-        match_reasons: ['Matches your dietary preference', 'Within budget', 'High hygiene score']
-      }))
-    }
-
-    // Get today's date for QR code freshness
-    const today = new Date().toISOString().split('T')[0]
-
-    // Return personalized menu with subscription info
     return NextResponse.json({
       user: {
         id: user.id,
         name: user.name,
-        dietary_pref: user.dietary_pref,
-        budget_range: user.budget_range,
-        hostel_block: user.hostel_block
+        dietary_pref: dietaryPreference,
+        budget_range: user.budget_range
       },
       subscription: {
         id: subscription.id,
         plan_type: subscription.plan_type,
-        status: subscription.status
+        status: subscription.status,
+        qr_code: subscription.qr_code
       },
-      meals: recommendedMeals,
-      date: today,
-      meal_count: recommendedMeals.length
+      meals,
+      date: new Date().toISOString().slice(0, 10),
+      meal_count: meals.length
     })
   } catch (error) {
     console.error('GET /api/today-menu error:', error)
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

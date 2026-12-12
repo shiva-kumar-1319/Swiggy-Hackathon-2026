@@ -6,6 +6,7 @@ import {
   isProfileComplete,
   sendOTP,
   verifyOTP,
+  updateProfile,
   __clearMockOTPStore,
   __getMockOTPStore
 } from '@/lib/auth'
@@ -45,6 +46,11 @@ const mockLocalStorage = {
 
 Object.defineProperty(global, 'localStorage', {
   value: mockLocalStorage,
+  writable: true
+})
+
+Object.defineProperty(global, 'window', {
+  value: {},
   writable: true
 })
 
@@ -121,8 +127,8 @@ describe('Auth Utilities', () => {
       expect(isProfileComplete(null)).toBe(false)
     })
 
-    it('should return false for user with missing fields', () => {
-      const incompleteUser = {
+    it('should return true when all required profile fields are set without a hostel block', () => {
+      const userWithoutHostel = {
         id: '1',
         phone: '+919876543210',
         name: 'John',
@@ -131,7 +137,7 @@ describe('Auth Utilities', () => {
         budget_range: '1500-2000',
         created_at: '2024-01-01'
       }
-      expect(isProfileComplete(incompleteUser)).toBe(false)
+      expect(isProfileComplete(userWithoutHostel)).toBe(true)
     })
 
     it('should return true for user with all fields', () => {
@@ -195,27 +201,72 @@ describe('Auth Utilities', () => {
       const stored = store.get('+919876543210')
       expect(stored).toBeDefined()
       
-      // Mock supabase to return a user for the phone query
-      const mockUser = {
-        id: 'test-user-id',
-        phone: '+919876543210',
-        name: 'Test User',
-        hostel_block: 'Block A',
-        dietary_pref: 'veg',
-        budget_range: '1500-2000',
-        created_at: '2024-01-01'
-      }
-      
-      // Get the mock chain from supabase.from() and set up single() to return the user
-      const mockChain = supabase.from('users')
-      mockChain.single.mockResolvedValueOnce({ data: mockUser, error: null })
-      
       // Verify with correct OTP
       const result = await verifyOTP('9876543210', stored!.code)
       
       // Should succeed
       expect(result.success).toBe(true)
       expect(result.user).toBeDefined()
+      expect(result.user?.phone).toBe('+919876543210')
+      expect(supabase.from).not.toHaveBeenCalled()
+    })
+
+    it('should persist development profiles locally and update them without Supabase', async () => {
+      await sendOTP('9876543210')
+      const stored = __getMockOTPStore().get('+919876543210')
+      const login = await verifyOTP('9876543210', stored!.code)
+
+      const update = await updateProfile(login.user!.id, {
+        name: 'Test User',
+        dietary_pref: 'veg',
+        budget_range: '1500-2000'
+      })
+
+      expect(update.success).toBe(true)
+      expect(update.user?.name).toBe('Test User')
+      expect(update.user?.hostel_block).toBeNull()
+      expect(JSON.parse(mockLocalStorage.getItem('messmate_dev_users')!)).toContainEqual(update.user)
+      expect(supabase.from).not.toHaveBeenCalled()
+    })
+
+    it('should create a production profile after successful Supabase OTP verification', async () => {
+      vi.stubEnv('NODE_ENV', 'production')
+      const auth = supabase.auth as unknown as {
+        verifyOtp: ReturnType<typeof vi.fn>
+      }
+      auth.verifyOtp.mockResolvedValueOnce({
+        data: {
+          user: { id: 'auth-user-id', phone: '+919876543210' },
+          session: { access_token: 'auth-token', expires_at: 123 }
+        },
+        error: null
+      })
+
+      const mockChain = supabase.from('users') as unknown as {
+        single: ReturnType<typeof vi.fn>
+        insert: ReturnType<typeof vi.fn>
+      }
+      const profile = {
+        id: 'auth-user-id',
+        phone: '+919876543210',
+        name: null,
+        hostel_block: null,
+        dietary_pref: null,
+        budget_range: null,
+        created_at: '2026-01-01T00:00:00.000Z'
+      }
+      mockChain.single
+        .mockResolvedValueOnce({ data: null, error: { code: 'PGRST116', message: 'No rows found' } })
+        .mockResolvedValueOnce({ data: profile, error: null })
+
+      const result = await verifyOTP('9876543210', '123456')
+
+      expect(result.success).toBe(true)
+      expect(result.user).toEqual(profile)
+      expect(mockChain.insert).toHaveBeenCalledWith({
+        id: 'auth-user-id',
+        phone: '+919876543210'
+      })
     })
 
     it('should reject incorrect OTP', async () => {

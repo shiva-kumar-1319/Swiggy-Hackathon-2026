@@ -1,8 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { 
-  createMealSchema, 
-  updateMealSchema, 
-  mealsQuerySchema,
   validateCreateMeal,
   validateUpdateMeal,
   validateMealsQuery,
@@ -163,7 +160,7 @@ describe('Meal Validation Schemas', () => {
     })
 
     it('should accept undefined nutrition_info', () => {
-      const { nutrition_info, ...rest } = validMealData
+      const rest = { ...validMealData, nutrition_info: undefined }
       const result = validateCreateMeal(rest)
       expect(result.success).toBe(true)
     })

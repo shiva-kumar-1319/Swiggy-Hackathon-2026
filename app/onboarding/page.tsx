@@ -1,12 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { updateProfile } from '@/lib/auth'
 import { useUserStore, useIsAuthenticated } from '@/stores/userStore'
+import { LoadingSkeleton } from '@/components/LoadingSkeleton'
 
 // Zod validation schemas for each step
 const nameSchema = z.object({
@@ -16,38 +17,26 @@ const nameSchema = z.object({
     .regex(/^[a-zA-Z\s]+$/, 'Name can only contain letters and spaces')
 })
 
-const hostelSchema = z.object({
-  hostel_block: z.string()
-    .min(1, 'Please select your hostel block')
-})
-
 const dietarySchema = z.object({
   dietary_pref: z.enum(['veg', 'non-veg', 'vegan'], {
-    errorMap: () => ({ message: 'Please select a dietary preference' })
+    error: 'Please select a dietary preference'
   })
 })
 
 const budgetSchema = z.object({
   budget_range: z.enum(['1500-2000', '2000-2500', '2500-3000'], {
-    errorMap: () => ({ message: 'Please select a budget range' })
+    error: 'Please select a budget range'
   })
 })
 
 // Combined schema for final submission
 const onboardingSchema = z.object({
   name: nameSchema.shape.name,
-  hostel_block: hostelSchema.shape.hostel_block,
   dietary_pref: dietarySchema.shape.dietary_pref,
   budget_range: budgetSchema.shape.budget_range
 })
 
 type OnboardingFormData = z.infer<typeof onboardingSchema>
-
-// Hostel blocks list (can be fetched from API in production)
-const HOSTEL_BLOCKS = [
-  'Block A', 'Block B', 'Block C', 'Block D', 'Block E',
-  'Block F', 'Block G', 'Block H', 'Block I', 'Block J'
-]
 
 // Dietary preference options
 const DIETARY_OPTIONS = [
@@ -65,15 +54,18 @@ const BUDGET_OPTIONS = [
 
 const STEPS = [
   { id: 'name', title: 'Your Name', subtitle: 'What should we call you?' },
-  { id: 'hostel', title: 'Hostel Block', subtitle: 'Where do you stay?' },
   { id: 'dietary', title: 'Food Preference', subtitle: 'What\'s your dietary style?' },
   { id: 'budget', title: 'Budget Range', subtitle: 'What\'s your monthly budget?' }
 ]
+
+// Hydration flag prevents redirects during server prerendering
+const emptySubscribe = () => () => {}
 
 export default function OnboardingPage() {
   const router = useRouter()
   const isAuthenticated = useIsAuthenticated()
   const { user, setUser, profileComplete } = useUserStore()
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
   
   // Initialize all hooks first (before any early returns)
   const [currentStep, setCurrentStep] = useState(0)
@@ -85,22 +77,34 @@ export default function OnboardingPage() {
     resolver: zodResolver(onboardingSchema),
     defaultValues: {
       name: user?.name || '',
-      hostel_block: user?.hostel_block || '',
       dietary_pref: user?.dietary_pref as OnboardingFormData['dietary_pref'] || 'veg',
       budget_range: user?.budget_range as OnboardingFormData['budget_range'] || '1500-2000'
     },
     mode: 'onChange'
   })
 
-  // Redirect if not authenticated
-  if (!isAuthenticated) {
-    router.push('/login')
-    return null
+  // Subscribe to live values without using the compiler-incompatible watch()
+  const watchedValues = useWatch({ control: form.control })
+
+  // Redirect after hydration, never during render
+  useEffect(() => {
+    if (!mounted) return
+    if (!isAuthenticated) {
+      router.push('/login')
+    } else if (profileComplete) {
+      router.push('/dashboard')
+    }
+  }, [mounted, isAuthenticated, profileComplete, router])
+
+  if (!mounted) {
+    return (
+      <main className="mx-auto w-full max-w-2xl px-4 py-12">
+        <LoadingSkeleton variant="page" />
+      </main>
+    )
   }
 
-  // Redirect if profile already complete
-  if (profileComplete) {
-    router.push('/dashboard')
+  if (!isAuthenticated || profileComplete) {
     return null
   }
 
@@ -111,8 +115,6 @@ export default function OnboardingPage() {
     switch (stepId) {
       case 'name':
         return await form.trigger('name')
-      case 'hostel':
-        return await form.trigger('hostel_block')
       case 'dietary':
         return await form.trigger('dietary_pref')
       case 'budget':
@@ -191,41 +193,6 @@ export default function OnboardingPage() {
           </div>
         )
 
-      case 'hostel':
-        return (
-          <div className="space-y-6">
-            <h3 className="text-xl font-semibold text-gray-900">{STEPS[currentStep].title}</h3>
-            <p className="text-gray-500">{STEPS[currentStep].subtitle}</p>
-            
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-3">
-                Select your hostel block
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-60 overflow-y-auto">
-                {HOSTEL_BLOCKS.map((block) => (
-                  <button
-                    key={block}
-                    type="button"
-                    onClick={() => form.setValue('hostel_block', block, { shouldValidate: true })}
-                    className={`p-4 border-2 rounded-button text-center transition-all ${
-                      form.watch('hostel_block') === block
-                        ? 'border-primary bg-primary-soft text-primary-hover'
-                        : 'border-gray-200 text-gray-700 hover:border-primary/40 hover:bg-gray-50'
-                    }`}
-                  >
-                    {block}
-                  </button>
-                ))}
-              </div>
-              {form.formState.errors.hostel_block && (
-                <p className="text-sm text-red-600" role="alert">
-                  {form.formState.errors.hostel_block.message}
-                </p>
-              )}
-            </div>
-          </div>
-        )
-
       case 'dietary':
         return (
           <div className="space-y-6">
@@ -241,9 +208,10 @@ export default function OnboardingPage() {
                   <button
                     key={option.value}
                     type="button"
+                    data-testid={`dietary-option-${option.value}`}
                     onClick={() => form.setValue('dietary_pref', option.value as OnboardingFormData['dietary_pref'], { shouldValidate: true })}
                     className={`w-full p-4 border-2 rounded-button flex items-center gap-4 transition-all ${
-                      form.watch('dietary_pref') === option.value
+                      watchedValues.dietary_pref === option.value
                         ? 'border-primary bg-primary-soft'
                         : 'border-gray-200 hover:border-primary/40 hover:bg-gray-50'
                     }`}
@@ -253,7 +221,7 @@ export default function OnboardingPage() {
                       <p className="font-medium text-gray-900">{option.label}</p>
                       <p className="text-sm text-gray-500">{option.description}</p>
                     </div>
-                    {form.watch('dietary_pref') === option.value && (
+                    {watchedValues.dietary_pref === option.value && (
                       <svg className="ml-auto w-6 h-6 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                       </svg>
@@ -285,9 +253,10 @@ export default function OnboardingPage() {
                   <button
                     key={option.value}
                     type="button"
+                    data-testid={`budget-option-${option.value}`}
                     onClick={() => form.setValue('budget_range', option.value as OnboardingFormData['budget_range'], { shouldValidate: true })}
                     className={`w-full p-4 border-2 rounded-button transition-all text-left ${
-                      form.watch('budget_range') === option.value
+                      watchedValues.budget_range === option.value
                         ? 'border-primary bg-primary-soft'
                         : 'border-gray-200 hover:border-primary/40 hover:bg-gray-50'
                     }`}
@@ -297,7 +266,7 @@ export default function OnboardingPage() {
                         <p className="font-medium text-gray-900">{option.label}</p>
                         <p className="text-sm text-gray-500">{option.description}</p>
                       </div>
-                      {form.watch('budget_range') === option.value && (
+                      {watchedValues.budget_range === option.value && (
                         <svg className="w-6 h-6 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                         </svg>
@@ -336,10 +305,10 @@ export default function OnboardingPage() {
               <div key={step.id} className="flex flex-col items-center flex-1 relative">
                 {/* Connecting line */}
                 {index < STEPS.length - 1 && (
-                  <div className="absolute top-5 left-1/2 w-full h-1 z-0" style={{ left: index === 0 ? '50%' : '0' }}>
-                    <div className={`h-full ${
-                      index < currentStep ? 'bg-green-600' : 'bg-gray-300'
-                    }`} style={{ width: index === 0 ? '50%' : '100%' }} />
+                  <div className="absolute left-1/2 top-5 z-0 h-1 w-full bg-gray-300">
+                    <div className={`h-full transition-colors ${
+                      index < currentStep ? 'w-full bg-green-600' : 'w-0'
+                    }`} />
                   </div>
                 )}
                 
@@ -399,7 +368,10 @@ export default function OnboardingPage() {
             {currentStep < STEPS.length - 1 ? (
               <button
                 type="button"
-                onClick={handleNext}
+                onClick={(event) => {
+                  event.preventDefault()
+                  void handleNext()
+                }}
                 disabled={isSubmitting}
                 className="px-6 py-3 bg-primary text-white font-medium rounded-button hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >

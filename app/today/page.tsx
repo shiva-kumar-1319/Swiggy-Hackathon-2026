@@ -1,288 +1,300 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import Link from 'next/link'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import { useUserStore, useIsAuthenticated, useProfileComplete } from '@/stores/userStore'
+import useSWR from 'swr'
+import { ArrowRight, ChevronRight, Sparkles, Timer } from 'lucide-react'
+import { BookingSheet } from '@/components/BookingSheet'
+import { CategoryTabs } from '@/components/CategoryTabs'
+import { EmptyState } from '@/components/EmptyState'
+import { LoadingSkeleton } from '@/components/LoadingSkeleton'
 import { MealCard } from '@/components/MealCard'
-import { QRDisplay } from '@/components/QRDisplay'
+import { SearchBar } from '@/components/SearchBar'
+import {
+  BLUR_DATA_URL,
+  MEAL_CATEGORIES,
+  ORDER_STATUS_META,
+  UNSPLASH_MEALS,
+  resolvePickupLocation,
+} from '@/lib/constants'
+import { DEMO_MENU_MEALS } from '@/lib/demoMenu'
+import { fetchTodayMeals } from '@/lib/meals'
+import { readOrders, subscribeOrders, withEffectiveStatus } from '@/lib/orderStore'
+import type { Meal, MenuMeal } from '@/lib/types/meal'
+import type { MealCategory } from '@/lib/constants'
+import type { Order } from '@/lib/types/order'
+import { useIsAuthenticated, useProfileComplete, useUserStore } from '@/stores/userStore'
+import { cn } from '@/lib/utils'
 
-interface TodayMenuResponse {
-  user: {
-    id: string
-    name: string
-    dietary_pref: string
-    budget_range: string
-    hostel_block: string
-  }
-  subscription: {
-    id: string
-    plan_type: string
-    status: string
-  }
-  meals: Array<{
-    meal_id: string
-    name: string
-    cuisine_type: string
-    price: number
-    hygiene_score: number
-    nutrition_info: Record<string, number> | null
-    available_slots: string[]
-    match_score: number
-    match_reasons: string[]
-  }>
-  date: string
-  meal_count: number
+const emptySubscribe = () => () => {}
+
+function getGreeting(): string {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 17) return 'Good afternoon'
+  return 'Good evening'
+}
+
+function getFormattedDate(): string {
+  return new Date().toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  })
+}
+
+function matchesSearch(meal: Meal, query: string): boolean {
+  const term = query.trim().toLowerCase()
+  if (!term) return true
+  return [meal.name, meal.restaurant_name, meal.restaurant_location, meal.cuisine_type]
+    .filter(Boolean)
+    .some((value) => String(value).toLowerCase().includes(term))
 }
 
 export default function TodayPage() {
   const router = useRouter()
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
   const isAuthenticated = useIsAuthenticated()
   const profileComplete = useProfileComplete()
-  const { user } = useUserStore()
+  const user = useUserStore((state) => state.user)
 
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [menuData, setMenuData] = useState<TodayMenuResponse | null>(null)
-  const [skeletonCount] = useState(6)
+  const [searchTerm, setSearchTerm] = useState('')
+  const [category, setCategory] = useState<MealCategory['id']>('all')
+  const [selectedMeal, setSelectedMeal] = useState<MenuMeal | null>(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [activeOrder, setActiveOrder] = useState<Order | null>(null)
 
-  // Fetch today's personalized menu
-  const fetchMenu = useCallback(async (): Promise<TodayMenuResponse | null> => {
-    if (!user) return null
+  const { data: meals = DEMO_MENU_MEALS } = useSWR('today-meals', fetchTodayMeals, {
+    fallbackData: DEMO_MENU_MEALS,
+    refreshInterval: 60000,
+  })
 
-    const response = await fetch(`/api/today-menu?user_id=${user.id}`)
-    const data = await response.json()
-
-    if (!response.ok) {
-      throw new Error(data.error || 'Failed to fetch menu')
-    }
-
-    return data as TodayMenuResponse
-  }, [user])
-
-  const refreshMenu = () => {
-    setIsLoading(true)
-    setError(null)
-    void fetchMenu()
-      .then((data) => {
-        if (data) setMenuData(data)
-      })
-      .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load today\'s menu')
-      })
-      .finally(() => {
-        setIsLoading(false)
-      })
-  }
-
-  // Fetch on mount and when user changes
   useEffect(() => {
+    if (!mounted) return
     if (!isAuthenticated) {
-      router.push('/login')
+      router.replace('/login')
       return
     }
-
     if (!profileComplete) {
-      router.push('/onboarding')
-      return
+      router.replace('/onboarding')
+    }
+  }, [mounted, isAuthenticated, profileComplete, router])
+
+  useEffect(() => {
+    if (!mounted) return
+
+    const syncActiveOrder = () => {
+      const next = readOrders()
+        .map((order) => withEffectiveStatus(order))
+        .find((order) => order.status !== 'picked_up')
+      setActiveOrder(next ?? null)
     }
 
-    void fetchMenu()
-      .then((data) => {
-        if (data) setMenuData(data)
-        setError(null)
-      })
-      .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load today\'s menu')
-      })
-      .finally(() => {
-        setIsLoading(false)
-      })
-  }, [isAuthenticated, profileComplete, fetchMenu, router])
+    syncActiveOrder()
+    const unsubscribe = subscribeOrders(syncActiveOrder)
+    const interval = window.setInterval(syncActiveOrder, 20000)
 
-  // Handle mark as picked up
-  const handleMarkPickedUp = async (subscriptionId: string) => {
-    try {
-      const response = await fetch(`/api/subscriptions/${subscriptionId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'picked_up' })
-      })
-
-      if (!response.ok) {
-        const data = await response.json()
-        throw new Error(data.error || 'Failed to update status')
-      }
-
-      // Refresh menu to get updated subscription status
-      refreshMenu()
-    } catch (err) {
-      console.error('Failed to mark as picked up:', err)
+    return () => {
+      unsubscribe()
+      window.clearInterval(interval)
     }
+  }, [mounted])
+
+  const filteredMeals = useMemo(() => {
+    return meals.filter((meal) => {
+      if (category !== 'all' && meal.dietary_pref !== category) return false
+      return matchesSearch(meal, searchTerm)
+    })
+  }, [meals, category, searchTerm])
+
+  const specials = useMemo(
+    () => [...meals].sort((a, b) => b.average_rating - a.average_rating).slice(0, 6),
+    [meals]
+  )
+
+  const recommended = useMemo(
+    () => [...filteredMeals].sort((a, b) => b.average_rating - a.average_rating),
+    [filteredMeals]
+  )
+
+  const openBooking = (meal: Meal) => {
+    setSelectedMeal(meal as MenuMeal)
+    setSheetOpen(true)
   }
 
-  // Format date for display
-  const formatDate = (dateStr: string) => {
-    const date = new Date(dateStr)
-    return date.toLocaleDateString('en-IN', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    })
+  if (!mounted) {
+    return (
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
+        <LoadingSkeleton variant="page" />
+      </main>
+    )
   }
 
   if (!isAuthenticated || !profileComplete) {
     return null
   }
 
+  const greeting = getGreeting()
+  const formattedDate = getFormattedDate()
+  const firstName = user?.name?.split(' ')[0] || 'there'
+  const pickupLocation = resolvePickupLocation(user?.hostel_block)
+  const activeStatusMeta = activeOrder ? ORDER_STATUS_META[activeOrder.status] : null
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-4">
-              <h1 className="text-2xl font-bold text-gray-900">MessMate</h1>
-              <span className="px-3 py-1 bg-primary-soft text-primary-hover text-sm font-medium rounded-full">
-                Today&apos;s Menu
-              </span>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="text-right hidden sm:block">
-                <p className="text-sm font-medium text-gray-900">{menuData?.user?.name || 'Student'}</p>
-                <p className="text-xs text-gray-500">{menuData?.user?.hostel_block || 'Hostel'}</p>
-              </div>
-            </div>
+    <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-8 pt-4 sm:px-6">
+      <section className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[13px] font-medium text-text-secondary">{formattedDate}</p>
+          <h1 className="mt-0.5 text-[22px] font-extrabold leading-tight tracking-tight text-text">
+            {greeting}, {firstName}
+          </h1>
+          <p className="mt-1 flex items-center gap-1 text-[13px] text-text-secondary">
+            What would you like to eat today?
+          </p>
+        </div>
+        <Link
+          href="/orders"
+          className="mt-1 inline-flex shrink-0 items-center gap-1 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-text shadow-sm transition-colors hover:border-swiggy/50 hover:text-swiggy-dark"
+        >
+          My Orders
+          <ChevronRight size={14} aria-hidden="true" />
+        </Link>
+      </section>
+
+      <div className="mt-4">
+        <SearchBar value={searchTerm} onChange={setSearchTerm} />
+      </div>
+
+      {activeOrder && activeStatusMeta && (
+        <Link
+          href={`/order/${encodeURIComponent(activeOrder.id)}`}
+          className="mt-3 flex items-center gap-3 rounded-xl border border-orange-100 bg-primary-soft px-3.5 py-3 transition-colors hover:bg-orange-100/70"
+        >
+          <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', activeStatusMeta.dotClass)} aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-bold text-text">
+              {activeOrder.id} · {activeStatusMeta.label}
+            </p>
+            <p className="truncate text-[12px] text-text-secondary">
+              {activeOrder.mealName} · Pickup at {activeOrder.pickupLocation}
+            </p>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-swiggy-dark">
+            Track
+            <ArrowRight size={14} aria-hidden="true" />
+          </span>
+        </Link>
+      )}
+
+      <section className="relative mt-4 overflow-hidden rounded-2xl bg-gradient-to-r from-swiggy to-swiggy-dark p-4 text-white shadow-card">
+        <div className="relative z-10 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">
+              <Sparkles size={11} aria-hidden="true" />
+              Campus favourite
+            </span>
+            <h2 className="mt-1.5 text-lg font-extrabold leading-tight">
+              Fresh mess meals,
+              <br />
+              zero cooking.
+            </h2>
+            <p className="mt-1 text-[12px] font-medium text-white/90">
+              Verified kitchens · Hygiene rated · Batch pickup at {pickupLocation}
+            </p>
+            <span className="mt-2 inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 text-[11px] font-bold text-swiggy-dark">
+              <Timer size={12} aria-hidden="true" />
+              Book before 11:15 AM
+            </span>
+          </div>
+          <div className="relative h-[104px] w-[104px] shrink-0 overflow-hidden rounded-full border-4 border-white/25 shadow-lg sm:h-[120px] sm:w-[120px]">
+            <Image
+              src={UNSPLASH_MEALS.thali}
+              alt="Fresh campus thali"
+              fill
+              placeholder="blur"
+              blurDataURL={BLUR_DATA_URL}
+              sizes="120px"
+              className="object-cover"
+            />
           </div>
         </div>
-      </header>
+        <span className="absolute -bottom-10 -left-10 h-32 w-32 rounded-full bg-white/10" aria-hidden="true" />
+        <span className="absolute -right-6 -top-8 h-24 w-24 rounded-full bg-white/10" aria-hidden="true" />
+      </section>
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Error Message */}
-        {error && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 text-red-700 rounded-button flex items-center justify-between" role="alert">
-            <span>{error}</span>
-            <button
-              onClick={refreshMenu}
-              className="text-sm font-medium text-red-700 hover:underline"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
-        {/* Loading Skeleton */}
-        {isLoading && (
-          <div className="space-y-6">
-            <div className="h-8 bg-gray-200 rounded-button w-1/3 animate-pulse" />
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {Array.from({ length: skeletonCount }).map((_, i) => (
-                <div key={i} className="bg-white rounded-card border border-gray-200 p-4 space-y-3 animate-pulse">
-                  <div className="h-48 bg-gray-200 rounded-button" />
-                  <div className="h-6 bg-gray-200 rounded w-3/4" />
-                  <div className="h-4 bg-gray-200 rounded w-1/2" />
-                  <div className="h-4 bg-gray-200 rounded w-1/3" />
-                  <div className="flex items-center gap-2">
-                    <div className="h-6 bg-gray-200 rounded-full w-20" />
-                    <div className="h-6 bg-gray-200 rounded-full w-24" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Content */}
-        {!isLoading && menuData && (
+      <section className="mt-6">
+        <div className="mb-3 flex items-end justify-between gap-3">
           <div>
-            {/* Date & Subscription Header */}
-            <div className="mb-8">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-                <div>
-                  <h2 className="text-2xl font-bold text-gray-900">
-                    {formatDate(menuData.date)}
-                  </h2>
-                  <p className="text-gray-600 mt-1">
-                    {menuData.meal_count} meals available &bull;
-                    {menuData.subscription.plan_type.charAt(0).toUpperCase() + menuData.subscription.plan_type.slice(1)} Plan
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className={`px-3 py-1 text-sm font-medium rounded-full ${
-                    menuData.subscription.status === 'active' ? 'bg-green-100 text-green-800' :
-                    menuData.subscription.status === 'picked_up' ? 'bg-primary-soft text-primary-hover' :
-                    'bg-gray-100 text-gray-800'
-                  }`}>
-                    {menuData.subscription.status.charAt(0).toUpperCase() + menuData.subscription.status.slice(1)}
-                  </span>
-                </div>
-              </div>
+            <h2 className="text-[17px] font-extrabold tracking-tight text-text">Today&apos;s Special</h2>
+            <p className="text-[12px] text-text-secondary">Highest rated by students this week</p>
+          </div>
+          <span className="rounded-full bg-primary-soft px-2.5 py-1 text-[11px] font-bold text-swiggy-dark">
+            {specials.length} dishes
+          </span>
+        </div>
 
-              {/* QR Display */}
-              <div className="mb-8">
-                <QRDisplay
-                  subscription={{
-                    id: menuData.subscription.id,
-                    user_id: menuData.user.id,
-                    plan_type: menuData.subscription.plan_type as 'basic' | 'pro' | 'gym',
-                    status: menuData.subscription.status as 'active' | 'picked_up' | 'delivered' | 'cancelled' | 'expired' | 'pending',
-                    qr_code: '',
-                    start_date: menuData.date,
-                    end_date: new Date(new Date(menuData.date).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-                    razorpay_order_id: null,
-                    razorpay_payment_id: null,
-                    created_at: menuData.date
-                  }}
-                  onMarkPickedUp={() => handleMarkPickedUp(menuData.subscription.id)}
-                />
-              </div>
+        <div className="scrollbar-hide -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
+          {specials.map((meal, index) => (
+            <div key={meal.id} className="w-[248px] shrink-0 snap-start sm:w-[272px]">
+              <MealCard meal={meal} preload={index < 2} onSelect={() => openBooking(meal)} />
             </div>
+          ))}
+        </div>
+      </section>
 
-            {/* Meals Grid */}
-            <div>
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="text-xl font-semibold text-gray-900">
-                  Recommended for You
-                </h3>
-                <span className="text-sm text-gray-500">
-                  {menuData.meals.length} meals
-                </span>
-              </div>
+      <section className="mt-7">
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <div>
+            <h2 className="text-[17px] font-extrabold tracking-tight text-text">Recommended for You</h2>
+            <p className="text-[12px] text-text-secondary">
+              {searchTerm ? `Results for “${searchTerm.trim()}”` : 'Fresh from verified campus kitchens'}
+            </p>
+          </div>
+          <span className="shrink-0 text-[12px] font-medium text-text-secondary">
+            {recommended.length} items
+          </span>
+        </div>
 
-              {menuData.meals.length === 0 ? (
-                <div className="bg-white rounded-card border border-gray-200 p-12 text-center">
-                  <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                  </svg>
-                  <h3 className="mt-4 text-lg font-medium text-gray-900">No meals available</h3>
-                  <p className="mt-2 text-gray-500">Check back later or adjust your preferences</p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {menuData.meals.map((meal) => (
-                    <MealCard
-                      key={meal.meal_id}
-                      meal={{
-                        id: meal.meal_id,
-                        restaurant_id: '',
-                        name: meal.name,
-                        price: meal.price,
-                        cuisine_type: meal.cuisine_type,
-                        nutrition_info: meal.nutrition_info,
-                        available_slots: meal.available_slots,
-                        max_capacity: 50,
-                        hygiene_score: meal.hygiene_score,
-                        dietary_pref: menuData.user.dietary_pref as 'veg' | 'non_veg' | 'vegan',
-                        created_at: menuData.date
-                      }}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
+        <CategoryTabs
+          categories={MEAL_CATEGORIES}
+          active={category}
+          onChange={setCategory}
+          className="mb-4"
+        />
+
+        {recommended.length === 0 ? (
+          <EmptyState
+            title="No dishes found"
+            description="Try another dish, cuisine or restaurant at your campus."
+            action={
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('')
+                  setCategory('all')
+                }}
+                className="rounded-button bg-swiggy px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-swiggy-dark"
+              >
+                Clear filters
+              </button>
+            }
+          />
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
+            {recommended.map((meal) => (
+              <MealCard key={meal.id} meal={meal} onSelect={() => openBooking(meal)} />
+            ))}
           </div>
         )}
-        </main>
-      </div>
-    )
+      </section>
+
+      <BookingSheet
+        meal={selectedMeal}
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+      />
+    </main>
+  )
 }

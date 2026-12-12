@@ -1,121 +1,113 @@
 'use client'
 
-import { Meal } from '@/lib/types/meal'
+import Image from 'next/image'
+import { Clock, Plus, Star, UtensilsCrossed } from 'lucide-react'
+import { BLUR_DATA_URL, DIET_META, FALLBACK_MEAL_IMAGE, formatRupees } from '@/lib/constants'
+import type { Meal } from '@/lib/types/meal'
+import { cn } from '@/lib/utils'
 
 interface MealCardProps {
   meal: Meal
   onSelect?: () => void
   className?: string
+  preload?: boolean
 }
 
-/**
- * Reusable Meal Card Component
- * Displays meal info: name, image placeholder, price, hygiene badge, nutrition summary
- * Used in today's menu page and restaurant dashboard
- */
-export function MealCard({ meal, onSelect, className = '' }: MealCardProps) {
-  // Determine hygiene badge color
-  const getHygieneBadge = (score: number) => {
-    if (score >= 4.5) return 'bg-green-100 text-green-800'
-    if (score >= 4.0) return 'bg-yellow-100 text-yellow-800'
-    return 'bg-red-100 text-red-800'
-  }
-
-  // Format nutrition summary
+export function MealCard({ meal, onSelect, className, preload = false }: MealCardProps) {
+  const diet = DIET_META[meal.dietary_pref]
   const nutrition = meal.nutrition_info as Record<string, number> | null
-  const calories = nutrition?.calories ?? 'N/A'
-  const protein = nutrition?.protein ?? 'N/A'
+  const calories = nutrition?.calories
+  const rating = meal.average_rating ?? 4.5
+  const ratingCount = meal.rating_count ?? 0
+  const eta = meal.delivery_eta_minutes ?? 30
+  const slotsLeft = meal.available_slots?.length ?? 0
 
   return (
-    <div
-      className={`bg-white rounded-card border border-gray-100 shadow-card hover:shadow-lg transition-all duration-200 cursor-pointer ${onSelect ? 'hover:ring-2 hover:ring-primary' : ''} ${className}`}
-      onClick={onSelect}
-      role={onSelect ? 'button' : 'article'}
-      tabIndex={onSelect ? 0 : undefined}
-      onKeyDown={(e) => { if (onSelect && (e.key === 'Enter' || e.key === ' ')) onSelect() }}
+    <article
+      className={cn(
+        'group flex h-full flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-card transition-[transform,box-shadow] duration-200 ease-out will-change-transform hover:-translate-y-0.5 hover:shadow-lg',
+        className
+      )}
     >
-      {/* Meal Image Placeholder */}
-      <div className="relative aspect-video bg-gray-100 rounded-t-card overflow-hidden">
-        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-gray-100 to-gray-200">
-          <svg
-            className="w-16 h-16 text-gray-300"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-          </svg>
-        </div>
+      <div className="relative aspect-[16/10] w-full overflow-hidden bg-orange-50">
+        <Image
+          src={meal.image_url || FALLBACK_MEAL_IMAGE}
+          alt={meal.name}
+          fill
+          preload={preload}
+          placeholder="blur"
+          blurDataURL={BLUR_DATA_URL}
+          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+          className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+        />
 
-        {/* Cuisine Badge */}
-        <div className="absolute top-3 left-3">
-          <span className="px-2 py-1 text-xs font-medium bg-white/90 backdrop-blur-sm rounded-full text-gray-700 capitalize">
-            {meal.cuisine_type.replace('-', ' ')}
-          </span>
-        </div>
+        <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-text shadow-sm backdrop-blur">
+          <span className={cn('h-2.5 w-2.5 rounded-[3px] border-2 border-white ring-1', diet.dotClass)} />
+          {diet.label}
+        </span>
 
-        {/* Hygiene Score Badge */}
-        <div className="absolute top-3 right-3">
-          <span className={`px-2 py-1 text-xs font-bold rounded-full ${getHygieneBadge(meal.hygiene_score)}`}>
-            {meal.hygiene_score.toFixed(1)}
+        {slotsLeft > 0 ? (
+          <span className="absolute right-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-text shadow-sm backdrop-blur">
+            {slotsLeft} slots left
           </span>
-        </div>
+        ) : (
+          <span className="absolute right-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-danger shadow-sm backdrop-blur">
+            Sold out
+          </span>
+        )}
+
+        <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-md bg-[#24693a] px-2 py-1 text-xs font-bold text-white shadow-sm">
+          <Star size={12} fill="currentColor" aria-hidden="true" />
+          {rating.toFixed(1)}
+        </span>
       </div>
 
-      {/* Meal Details */}
-      <div className="p-4 space-y-3">
-        {/* Name and Price */}
+      <div className="flex flex-1 flex-col gap-2 p-3.5">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="text-lg font-semibold text-gray-900 line-clamp-1 flex-1 min-w-0">
+          <h3 className="line-clamp-2 min-w-0 flex-1 text-[15px] font-semibold leading-snug text-text">
             {meal.name}
           </h3>
-          <span className="text-xl font-bold text-primary whitespace-nowrap">
-            ₹{meal.price}
+          <span className="shrink-0 text-[15px] font-bold text-text">
+            {formatRupees(meal.price)}
           </span>
         </div>
 
-        {/* Nutrition Summary */}
-        <div className="flex items-center gap-4 text-sm text-gray-600">
-          <div className="flex items-center gap-1">
-            <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-            </svg>
-            <span className="font-medium">{calories}</span>
-            <span className="text-gray-400">kcal</span>
-          </div>
-          <div className="flex items-center gap-1">
-            <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-            </svg>
-            <span className="font-medium">{protein}</span>
-            <span className="text-gray-400">g protein</span>
-          </div>
+        <p className="line-clamp-1 text-[13px] font-medium text-text-secondary">
+          {meal.restaurant_name || 'Campus Kitchen'}
+          <span className="mx-1.5 text-gray-300">•</span>
+          <span className="font-normal capitalize">{meal.cuisine_type?.replace('-', ' ')}</span>
+        </p>
+
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-text-secondary">
+          <span className="inline-flex items-center gap-1">
+            <Star size={12} className="text-swiggy" fill="currentColor" aria-hidden="true" />
+            {ratingCount > 0 ? `${ratingCount} ratings` : 'New on MessMate'}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Clock size={12} aria-hidden="true" />
+            {eta} min pickup
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <UtensilsCrossed size={12} aria-hidden="true" />
+            {calories ? `${calories} kcal` : 'Fresh daily'}
+          </span>
         </div>
 
-        {/* Dietary Tag */}
-        <div className="flex items-center gap-2 pt-2 border-t border-gray-100">
-          <span className={`px-3 py-1 text-xs font-medium rounded-full ${
-            meal.dietary_pref === 'veg' ? 'bg-green-100 text-green-800' :
-            meal.dietary_pref === 'vegan' ? 'bg-purple-100 text-purple-800' :
-            'bg-orange-100 text-orange-800'
-          }`}>
-            {meal.dietary_pref === 'veg' ? '🥗 Vegetarian' :
-             meal.dietary_pref === 'vegan' ? '🌱 Vegan' :
-             '🍗 Non-Veg'}
+        <div className="mt-auto flex items-center justify-between gap-3 border-t border-dashed border-gray-100 pt-3">
+          <span className="text-[11px] font-medium text-text-secondary">
+            Hygiene <span className="font-bold text-veg">{meal.hygiene_score.toFixed(1)}</span>
           </span>
-
-          {/* Available Slots Preview */}
-          {meal.available_slots && meal.available_slots.length > 0 && (
-            <span className="ml-auto text-xs text-gray-500 flex items-center gap-1">
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              {meal.available_slots.length} slots
-            </span>
-          )}
+          <button
+            type="button"
+            onClick={onSelect}
+            disabled={!onSelect || slotsLeft === 0}
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-swiggy/40 bg-primary-soft px-4 text-[13px] font-bold text-swiggy-dark transition-all hover:bg-swiggy hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-primary-soft disabled:hover:text-swiggy-dark"
+          >
+            <Plus size={14} strokeWidth={3} aria-hidden="true" />
+            Book
+          </button>
         </div>
       </div>
-    </div>
+    </article>
   )
 }

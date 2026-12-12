@@ -70,36 +70,52 @@ describe('Database Schema', () => {
   })
 
   describe('Seed Data', () => {
-    it('should have 3 restaurants seeded', async () => {
+    it('should have the 3 seeded restaurants', async () => {
       const { data, error } = await supabase
         .from('restaurants')
         .select('id, name, avg_hygiene_score')
       
       expect(error).toBeNull()
-      expect(data).toHaveLength(3)
-      expect(data?.map(r => r.name)).toEqual(expect.arrayContaining([
+
+      // Live databases may contain rows from repeated seed runs
+      const uniqueNames = [...new Set((data ?? []).map(r => r.name))].sort()
+      expect(uniqueNames).toEqual([
         'Green Leaf Kitchen',
-        'Spice Route',
-        'Healthy Bowl Co.'
-      ]))
+        'Healthy Bowl Co.',
+        'Spice Route'
+      ])
     })
 
-    it('should have 10 meals seeded', async () => {
+    it('should have the 20 seeded meals with catalog metadata', async () => {
       const { data, error } = await supabase
         .from('meals')
-        .select('id, name, price, hygiene_score, max_capacity')
+        .select('id, restaurant_id, name, price, hygiene_score, max_capacity, dietary_pref, image_url, avg_rating, delivery_eta_minutes')
       
       expect(error).toBeNull()
-      expect(data).toHaveLength(10)
+
+      // Deduplicate by restaurant and meal name for repeatable seed checks
+      const uniqueMeals = Array.from(
+        new Map((data ?? []).map(meal => [`${meal.restaurant_id}:${meal.name}`, meal])).values()
+      )
+
+      expect(uniqueMeals).toHaveLength(20)
       
       // Verify meal structure
-      data?.forEach(meal => {
+      uniqueMeals.forEach(meal => {
         expect(meal.id).toBeDefined()
         expect(meal.name).toBeDefined()
         expect(meal.price).toBeGreaterThan(0)
         expect(meal.hygiene_score).toBeGreaterThanOrEqual(0)
         expect(meal.max_capacity).toBeGreaterThan(0)
+        expect(['veg', 'non_veg', 'vegan']).toContain(meal.dietary_pref)
+        expect(meal.image_url).toMatch(/^\/images\/meals\//)
+        expect(meal.avg_rating).toBeGreaterThan(0)
+        expect(meal.delivery_eta_minutes).toBeGreaterThan(0)
       })
+
+      expect(uniqueMeals.filter(meal => meal.dietary_pref === 'veg')).toHaveLength(8)
+      expect(uniqueMeals.filter(meal => meal.dietary_pref === 'vegan')).toHaveLength(6)
+      expect(uniqueMeals.filter(meal => meal.dietary_pref === 'non_veg')).toHaveLength(6)
     })
 
     it('should have meals distributed across 3 restaurants', async () => {

@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { sendOTP, verifyOTP, normalizePhone } from '@/lib/auth'
 import { useUserStore } from '@/stores/userStore'
+import { LoadingSkeleton } from '@/components/LoadingSkeleton'
 
 // Zod validation schema for phone number
 const phoneSchema = z.object({
@@ -28,7 +29,7 @@ const otpSchema = z.object({
 type PhoneFormData = z.infer<typeof phoneSchema>
 type OTPFormData = z.infer<typeof otpSchema>
 
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { setUser, setSession } = useUserStore()
@@ -121,7 +122,6 @@ export default function LoginPage() {
       // Redirect based on profile completeness
       const profileComplete = !!(
         result.user.name &&
-        result.user.hostel_block &&
         result.user.dietary_pref &&
         result.user.budget_range
       )
@@ -268,9 +268,11 @@ export default function LoginPage() {
                     type="text"
                     maxLength={1}
                     inputMode="numeric"
+                    data-testid={`otp-input-${i}`}
                     className="w-12 h-12 text-center text-2xl font-medium border-2 border-gray-300 rounded-card focus:ring-2 focus:ring-primary focus:border-primary transition-colors"
                     onChange={(e) => {
-                      const value = e.target.value
+                      const input = e.target as HTMLInputElement
+                      const value = input.value
                       if (!/^\d?$/.test(value)) return
                       
                       // Get current OTP value
@@ -280,12 +282,15 @@ export default function LoginPage() {
                       
                       // Auto-focus next input
                       if (value && i < 5) {
-                        ;(e.target.nextElementSibling as HTMLInputElement)?.focus()
+                        const nextInput = input.nextElementSibling as HTMLInputElement | null
+                        nextInput?.focus()
                       }
                     }}
                     onKeyDown={(e) => {
-                      if (e.key === 'Backspace' && !e.target.value && i > 0) {
-                        ;(e.target.previousElementSibling as HTMLInputElement)?.focus()
+                      const input = e.target as HTMLInputElement
+                      if (e.key === 'Backspace' && !input.value && i > 0) {
+                        const previousInput = input.previousElementSibling as HTMLInputElement | null
+                        previousInput?.focus()
                       }
                     }}
                     disabled={isLoading}
@@ -365,5 +370,20 @@ export default function LoginPage() {
         </p>
       </div>
     </div>
+  )
+}
+
+// useSearchParams must stream inside Suspense with Cache Components enabled
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="mx-auto w-full max-w-md px-4 py-12">
+          <LoadingSkeleton variant="page" />
+        </main>
+      }
+    >
+      <LoginContent />
+    </Suspense>
   )
 }

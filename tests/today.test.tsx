@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+import '@testing-library/jest-dom/vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MealCard } from '@/components/MealCard'
 import { QRDisplay } from '@/components/QRDisplay'
@@ -39,7 +40,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 vi.mock('qrcode.react', () => ({
-  QRCodeSVG: ({ value, size }: { value: string; size: number }) => (
+  QRCodeSVG: ({ size }: { value: string; size: number }) => (
     <svg data-testid="qr-code" width={size} height={size}>
       <text x="50%" y="50%" dominantBaseline="middle" textAnchor="middle">QR</text>
     </svg>
@@ -86,7 +87,7 @@ describe('MealCard Component', () => {
   it('displays hygiene score badge with correct color', () => {
     render(<MealCard meal={mockMeal} />)
 
-    const badge = screen.getByText('4.8')
+    const badge = screen.getByText('Hygiene 4.8')
     expect(badge).toHaveClass('bg-green-100')
     expect(badge).toHaveClass('text-green-800')
   })
@@ -158,7 +159,7 @@ describe('MealCard Component', () => {
     const lowHygieneMeal = { ...mockMeal, hygiene_score: 3.5 }
     render(<MealCard meal={lowHygieneMeal} />)
 
-    const badge = screen.getByText('3.5')
+    const badge = screen.getByText('Hygiene 3.5')
     expect(badge).toHaveClass('bg-red-100')
     expect(badge).toHaveClass('text-red-800')
   })
@@ -167,7 +168,7 @@ describe('MealCard Component', () => {
     const mediumHygieneMeal = { ...mockMeal, hygiene_score: 4.2 }
     render(<MealCard meal={mediumHygieneMeal} />)
 
-    const badge = screen.getByText('4.2')
+    const badge = screen.getByText('Hygiene 4.2')
     expect(badge).toHaveClass('bg-yellow-100')
     expect(badge).toHaveClass('text-yellow-800')
   })

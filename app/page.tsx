@@ -7,7 +7,7 @@ const highlights = [
   {
     title: "AI meal planning",
     description:
-      "Daily menus matched to your diet, budget and hostel block.",
+      "Daily menus matched to your diet and budget.",
   },
   {
     title: "Batch delivery",
@@ -86,7 +86,7 @@ export default function Home() {
             </p>
             <h2 className="mt-3 text-3xl font-bold">Paneer butter masala</h2>
             <p className="mt-2 text-white/85">
-              Freshly prepared, 650 kcal, delivered to Block A before lunch.
+              Freshly prepared, 650 kcal, ready before lunch.
             </p>
             <div className="mt-8 grid grid-cols-3 gap-4 border-t border-white/20 pt-6 text-center">
               <div>

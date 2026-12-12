@@ -31,7 +31,6 @@ export const useUserStore = create<UserState>()(
       setUser: (user) => {
         const profileComplete = !!(
           user?.name &&
-          user?.hostel_block &&
           user?.dietary_pref &&
           user?.budget_range
         )
@@ -57,7 +56,6 @@ export const useUserStore = create<UserState>()(
         const updatedUser = { ...currentUser, ...updates }
         const profileComplete = !!(
           updatedUser.name &&
-          updatedUser.hostel_block &&
           updatedUser.dietary_pref &&
           updatedUser.budget_range
         )
@@ -91,7 +89,10 @@ export const useUserStore = create<UserState>()(
         session: state.session,
         isAuthenticated: state.isAuthenticated,
         profileComplete: state.profileComplete
-      })
+      }),
+      onRehydrateStorage: () => (state) => {
+        if (state?.user) state.setUser(state.user)
+      }
     }
   )
 )

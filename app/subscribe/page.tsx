@@ -1,10 +1,15 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
+import toast from 'react-hot-toast'
+import { QRCodeSVG } from 'qrcode.react'
+import { Check, CheckCircle2, ChevronDown, X } from 'lucide-react'
 import { useUserStore, useIsAuthenticated, useProfileComplete } from '@/stores/userStore'
 import { SUBSCRIPTION_PLANS, type PlanType, type SubscriptionPlan, getCheckoutOptions } from '@/lib/razorpay'
 import { createSubscriptionQRCode } from '@/lib/qr'
+import { saveDevelopmentSubscription } from '@/lib/devCheckout'
+import { cn } from '@/lib/utils'
 
 declare global {
   interface Window {
@@ -18,6 +23,8 @@ interface RazorpayNamespace {
 
 interface RazorpayOptions {
   key: string
+  key_id?: string
+  order_id?: string
   amount: number
   currency: string
   name: string
@@ -41,11 +48,23 @@ interface RazorpayPaymentResponse {
   razorpay_signature: string
 }
 
+const FAQS = [
+  { q: 'Can I change my plan later?', a: 'Yes, you can upgrade or downgrade anytime. Changes take effect from the next billing cycle.' },
+  { q: 'What if I want to pause my subscription?', a: 'You can pause your subscription for up to 30 days per month. No charges during pause.' },
+  { q: 'How does the QR code work?', a: 'After payment, you get a unique QR code. Scan it at the pickup point to collect your meals.' },
+  { q: 'Is there a long-term commitment?', a: 'No, all plans are month-to-month. Cancel anytime with no penalties.' },
+  { q: 'What payment methods are accepted?', a: 'We accept UPI, credit/debit cards, net banking, and wallets via Razorpay.' },
+]
+
+// Hydration flag prevents redirecting before persisted auth is available
+const emptySubscribe = () => () => {}
+
 export default function SubscribePage() {
   const router = useRouter()
   const isAuthenticated = useIsAuthenticated()
   const profileComplete = useProfileComplete()
   const { user } = useUserStore()
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
   
   const [selectedPlan, setSelectedPlan] = useState<PlanType>('pro')
   const [isLoading, setIsLoading] = useState(false)
@@ -62,17 +81,20 @@ export default function SubscribePage() {
     script.onload = () => setRazorpayLoaded(true)
     script.onerror = () => setError('Failed to load payment gateway. Please refresh.')
     document.body.appendChild(script)
-    return () => document.body.removeChild(script)
+    return () => {
+      document.body.removeChild(script)
+    }
   }, [])
 
   // Redirect if not authenticated
   useEffect(() => {
+    if (!mounted) return
     if (!isAuthenticated) {
       router.push('/login')
     } else if (!profileComplete) {
       router.push('/onboarding')
     }
-  }, [isAuthenticated, profileComplete, router])
+  }, [mounted, isAuthenticated, profileComplete, router])
 
   const plans = Object.values(SUBSCRIPTION_PLANS) as SubscriptionPlan[]
 
@@ -90,7 +112,11 @@ export default function SubscribePage() {
       const response = await fetch('/api/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan_type: planId, user_id: user!.id })
+        body: JSON.stringify({
+          plan_type: planId,
+          user_id: user!.id,
+          user: { name: user!.name, phone: user!.phone }
+        })
       })
 
       const data = await response.json()
@@ -112,7 +138,9 @@ export default function SubscribePage() {
           await handlePaymentSuccess(planId, data.order_id, paymentResponse)
         },
         (err) => {
-          setError(err.description || 'Payment failed. Please try again.')
+          const message = err.description || 'Payment failed. Please try again.'
+          setError(message)
+          toast.error(message)
           setIsLoading(false)
         }
       )
@@ -120,7 +148,9 @@ export default function SubscribePage() {
       const rzp = new window.Razorpay(options)
       rzp.open()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+      const message = err instanceof Error ? err.message : 'Something went wrong'
+      setError(message)
+      toast.error(message)
       setIsLoading(false)
     }
   }
@@ -152,31 +182,56 @@ export default function SubscribePage() {
       // Generate QR code for display
       const subscriptionId = data.subscription.id
       const qrCodeString = createSubscriptionQRCode(subscriptionId, user!.id, planId)
+      if (process.env.NODE_ENV === 'development') {
+        const startDate = data.subscription.start_date || new Date().toISOString()
+        const fallbackEndDate = new Date(startDate)
+        fallbackEndDate.setDate(fallbackEndDate.getDate() + 30)
+        const endDate = data.subscription.end_date || fallbackEndDate.toISOString()
+        saveDevelopmentSubscription({
+          id: subscriptionId,
+          user_id: user!.id,
+          plan_type: planId,
+          status: data.subscription.status || 'active',
+          qr_code: data.subscription.qr_code || qrCodeString,
+          start_date: startDate,
+          end_date: endDate
+        })
+      }
       setQrCode(qrCodeString)
       setShowSuccess(true)
+      toast.success('Subscription activated')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Payment verification failed')
+      const message = err instanceof Error ? err.message : 'Payment verification failed'
+      setError(message)
+      toast.error(message)
     } finally {
       setIsLoading(false)
     }
   }
 
-  const formatPrice = (price: number) => `₹${price.toLocaleString()}/mo`
+  const formatPrice = (price: number) => `₹${price.toLocaleString('en-IN')}/mo`
+
+  const closeSuccess = () => {
+    setShowSuccess(false)
+    router.push('/dashboard')
+  }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-6xl mx-auto">
-        {/* Header */}
-        <div className="text-center mb-12">
-          <h1 className="text-4xl font-bold text-gray-900">Choose Your Plan</h1>
-          <p className="mt-4 text-lg text-gray-600">
-            All plans include: Hygiene transparency · AI meal planning · Batch delivery savings
+    <div className="min-h-screen bg-background">
+      <div className="mx-auto w-full max-w-5xl px-4 pb-8 pt-4">
+        <header>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-swiggy">MessMate plans</p>
+          <h1 className="mt-1 text-[22px] font-extrabold leading-tight text-text">Choose your plan</h1>
+          <p className="mt-1 text-[12.5px] leading-relaxed text-text-secondary">
+            Hygiene transparency · AI meal planning · Batch delivery savings
           </p>
-        </div>
+        </header>
 
-        {/* Error Message */}
         {error && (
-          <div className="mb-8 p-4 bg-red-50 border border-red-200 text-red-700 rounded-button" role="alert">
+          <div
+            className="mt-4 rounded-xl border border-red-100 bg-red-50 px-3.5 py-2.5 text-[12px] font-semibold text-non-veg"
+            role="alert"
+          >
             {error}
           </div>
         )}
@@ -185,35 +240,44 @@ export default function SubscribePage() {
         {showSuccess && (
           <div className="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-modal="true">
             <div className="flex min-h-full items-center justify-center p-4">
-              <div className="fixed inset-0 bg-black/50" onClick={() => { setShowSuccess(false); router.push('/dashboard'); }} />
-              <div className="relative bg-white rounded-card shadow-xl max-w-md w-full p-8">
+              <div
+                className="fixed inset-0 animate-fadeIn bg-black/50 backdrop-blur-sm"
+                onClick={closeSuccess}
+              />
+              <div className="relative w-full max-w-sm animate-pop rounded-2xl bg-white p-6 shadow-xl">
                 <div className="text-center">
-                  <div className="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
-                    <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                    </svg>
+                  <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-green-50 text-veg">
+                    <CheckCircle2 size={30} aria-hidden="true" />
+                  </span>
+                  <h3 className="mt-3 text-lg font-extrabold text-text">Subscription activated!</h3>
+                  <p className="mt-1 text-[12px] text-text-secondary">
+                    Your {SUBSCRIPTION_PLANS[selectedPlan].name} plan is now active.
+                  </p>
+
+                  <div className="mt-4 rounded-2xl border-2 border-dashed border-orange-200 bg-primary-soft/40 p-3">
+                    <div className="mx-auto w-fit rounded-xl bg-white p-3 shadow-sm">
+                      {qrCode && (
+                        <QRCodeSVG
+                          value={qrCode}
+                          size={168}
+                          level="M"
+                          marginSize={1}
+                          bgColor="#FFFFFF"
+                          fgColor="#3D4152"
+                          title="Subscription pickup QR"
+                        />
+                      )}
+                    </div>
+                    <p className="mt-2.5 text-[11px] font-semibold text-text-secondary">
+                      Show this QR at pickup
+                    </p>
                   </div>
-                  <h3 className="text-2xl font-bold text-gray-900 mb-2">Subscription Activated!</h3>
-                  <p className="text-gray-600 mb-6">Your {SUBSCRIPTION_PLANS[selectedPlan].name} plan is now active.</p>
-                  
-                  {/* QR Code Display */}
-                  <div className="mb-6 p-4 bg-gray-50 rounded-button">
-                    <p className="text-sm text-gray-500 mb-2">Show this QR code at pickup</p>
-                    <div className="bg-white p-4 rounded border" dangerouslySetInnerHTML={{ __html: `
-                      <svg width="200" height="200" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
-                        <rect width="200" height="200" fill="white"/>
-                        <text x="100" y="80" text-anchor="middle" font-family="monospace" font-size="10" fill="#333">QR Code</text>
-                        <text x="100" y="100" text-anchor="middle" font-family="monospace" font-size="8" fill="#666">${qrCode?.substring(0, 30)}...</text>
-                        <text x="100" y="130" text-anchor="middle" font-family="monospace" font-size="8" fill="#999">Scan at pickup</text>
-                      </svg>
-                    `}} />
-                  </div>
-                  
+
                   <button
-                    onClick={() => { setShowSuccess(false); router.push('/dashboard'); }}
-                    className="w-full px-4 py-3 bg-primary text-white font-medium rounded-button hover:bg-primary-hover transition-colors"
+                    onClick={closeSuccess}
+                    className="mt-4 w-full rounded-xl bg-swiggy px-4 py-2.5 text-[13px] font-bold text-white transition-all hover:bg-swiggy-dark active:scale-[0.98]"
                   >
-                    Go to Dashboard
+                    Go to dashboard
                   </button>
                 </div>
               </div>
@@ -222,7 +286,7 @@ export default function SubscribePage() {
         )}
 
         {/* Plans Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <div className="mt-4 grid gap-3.5 md:grid-cols-3 md:gap-4">
           {plans.map((plan) => (
             <PlanCard
               key={plan.id}
@@ -236,107 +300,132 @@ export default function SubscribePage() {
         </div>
 
         {/* Features Comparison */}
-        <section className="mt-16">
-          <h2 className="text-2xl font-bold text-gray-900 text-center mb-8">Compare Plans</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[600px]">
-              <thead>
-                <tr className="border-b border-gray-200">
-                  <th className="px-4 py-3 text-left text-sm font-medium text-gray-500">Feature</th>
-                  {plans.map((plan) => (
-                    <th key={plan.id} className="px-4 py-3 text-center text-sm font-medium text-gray-900">
-                      {plan.name}
+        <section className="mt-8">
+          <h2 className="text-[17px] font-extrabold text-text">Compare plans</h2>
+          <p className="text-[11.5px] text-text-secondary">Everything included, at a glance</p>
+
+          <div className="mt-3 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-card">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[560px] text-left">
+                <thead>
+                  <tr className="bg-surface-muted/60 text-[10px] font-bold uppercase tracking-wide text-text-secondary">
+                    <th scope="col" className="sticky left-0 z-10 bg-[#fafafa] px-3.5 py-2.5">
+                      Feature
                     </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                <tr>
-                  <td className="px-4 py-3 text-sm text-gray-600">Monthly Price</td>
-                  {plans.map((plan) => (
-                    <td key={plan.id} className="px-4 py-3 text-center text-sm font-medium text-gray-900">
-                      {formatPrice(plan.price)}
+                    {plans.map((plan) => (
+                      <th key={plan.id} scope="col" className="px-3.5 py-2.5 text-center">
+                        {plan.name}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50 text-[12px]">
+                  <tr>
+                    <td className="sticky left-0 z-10 bg-white px-3.5 py-2.5 font-semibold text-text">
+                      Monthly price
                     </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="px-4 py-3 text-sm text-gray-600">Meals per Day</td>
-                  {plans.map((plan) => (
-                    <td key={plan.id} className="px-4 py-3 text-center text-sm text-gray-900">
-                      {plan.mealsPerDay}
+                    {plans.map((plan) => (
+                      <td key={plan.id} className="px-3.5 py-2.5 text-center font-bold text-text">
+                        {formatPrice(plan.price)}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="sticky left-0 z-10 bg-white px-3.5 py-2.5 text-text-secondary">
+                      Meals per day
                     </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="px-4 py-3 text-sm text-gray-600">Meal Types</td>
-                  {plans.map((plan) => (
-                    <td key={plan.id} className="px-4 py-3 text-center text-sm text-gray-900">
-                      {plan.id === 'gym' ? 'High-protein focused' : plan.id === 'basic' ? 'Vegetarian only' : 'Veg + Non-veg'}
+                    {plans.map((plan) => (
+                      <td key={plan.id} className="px-3.5 py-2.5 text-center text-text">
+                        {plan.mealsPerDay}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="sticky left-0 z-10 bg-white px-3.5 py-2.5 text-text-secondary">
+                      Meal types
                     </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="px-4 py-3 text-sm text-gray-600">Delivery Priority</td>
-                  {plans.map((plan) => (
-                    <td key={plan.id} className="px-4 py-3 text-center text-sm text-gray-900">
-                      {plan.id === 'basic' ? 'Standard' : 'Priority'}
+                    {plans.map((plan) => (
+                      <td key={plan.id} className="px-3.5 py-2.5 text-center text-text">
+                        {plan.id === 'gym' ? 'High-protein' : plan.id === 'basic' ? 'Veg only' : 'Veg + non-veg'}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="sticky left-0 z-10 bg-white px-3.5 py-2.5 text-text-secondary">
+                      Delivery priority
                     </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="px-4 py-3 text-sm text-gray-600">Nutrition Tracking</td>
-                  {plans.map((plan) => (
-                    <td key={plan.id} className="px-4 py-3 text-center text-sm text-gray-900">
-                      {plan.id !== 'basic' ? '✓' : '✗'}
+                    {plans.map((plan) => (
+                      <td key={plan.id} className="px-3.5 py-2.5 text-center text-text">
+                        {plan.id === 'basic' ? 'Standard' : 'Priority'}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="sticky left-0 z-10 bg-white px-3.5 py-2.5 text-text-secondary">
+                      Nutrition tracking
                     </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="px-4 py-3 text-sm text-gray-600">Macro Tracking</td>
-                  {plans.map((plan) => (
-                    <td key={plan.id} className="px-4 py-3 text-center text-sm text-gray-900">
-                      {plan.id === 'gym' ? '✓' : '✗'}
+                    {plans.map((plan) => (
+                      <td key={plan.id} className="px-3.5 py-2.5 text-center">
+                        <TableMark included={plan.id !== 'basic'} />
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="sticky left-0 z-10 bg-white px-3.5 py-2.5 text-text-secondary">
+                      Macro tracking
                     </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="px-4 py-3 text-sm text-gray-600">Nutritionist Consultation</td>
-                  {plans.map((plan) => (
-                    <td key={plan.id} className="px-4 py-3 text-center text-sm text-gray-900">
-                      {plan.id === 'gym' ? 'Monthly' : '✗'}
+                    {plans.map((plan) => (
+                      <td key={plan.id} className="px-3.5 py-2.5 text-center">
+                        <TableMark included={plan.id === 'gym'} />
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="sticky left-0 z-10 bg-white px-3.5 py-2.5 text-text-secondary">
+                      Nutritionist consultation
                     </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="px-4 py-3 text-sm text-gray-600">Pause Anytime</td>
-                  {plans.map((plan) => (
-                    <td key={plan.id} className="px-4 py-3 text-center text-sm text-gray-900">✓</td>
-                  ))}
-                </tr>
-              </tbody>
-            </table>
+                    {plans.map((plan) => (
+                      <td key={plan.id} className="px-3.5 py-2.5 text-center text-text">
+                        {plan.id === 'gym' ? 'Monthly' : <TableMark included={false} />}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="sticky left-0 z-10 bg-white px-3.5 py-2.5 text-text-secondary">
+                      Pause anytime
+                    </td>
+                    {plans.map((plan) => (
+                      <td key={plan.id} className="px-3.5 py-2.5 text-center">
+                        <TableMark included />
+                      </td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
+          <p className="mt-2 px-1 text-[10.5px] text-text-secondary md:hidden">
+            Swipe sideways to compare all plans.
+          </p>
         </section>
 
         {/* FAQ */}
-        <section className="mt-16">
-          <h2 className="text-2xl font-bold text-gray-900 text-center mb-8">Frequently Asked Questions</h2>
-          <div className="max-w-2xl mx-auto space-y-4">
-            {[
-              { q: 'Can I change my plan later?', a: 'Yes, you can upgrade or downgrade anytime. Changes take effect from the next billing cycle.' },
-              { q: 'What if I want to pause my subscription?', a: 'You can pause your subscription for up to 30 days per month. No charges during pause.' },
-              { q: 'How does the QR code work?', a: 'After payment, you get a unique QR code. Scan it at the pickup point to collect your meals.' },
-              { q: 'Is there a long-term commitment?', a: 'No, all plans are month-to-month. Cancel anytime with no penalties.' },
-              { q: 'What payment methods are accepted?', a: 'We accept UPI, credit/debit cards, net banking, and wallets via Razorpay.' }
-            ].map((faq, i) => (
-              <details key={i} className="group bg-white rounded-button border border-gray-200">
-                <summary className="px-6 py-4 font-medium text-gray-900 cursor-pointer list-none flex items-center justify-between">
+        <section className="mt-8">
+          <h2 className="text-[17px] font-extrabold text-text">Frequently asked questions</h2>
+          <div className="mt-3 space-y-2">
+            {FAQS.map((faq) => (
+              <details key={faq.q} className="group rounded-xl border border-gray-100 bg-white shadow-sm">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 text-[12.5px] font-bold text-text">
                   {faq.q}
-                  <svg className="w-5 h-5 text-gray-400 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
+                  <ChevronDown
+                    size={15}
+                    className="shrink-0 text-text-secondary transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
                 </summary>
-                <div className="px-6 pb-4 text-gray-600">{faq.a}</div>
+                <div className="px-3.5 pb-3 text-[12px] leading-relaxed text-text-secondary">
+                  {faq.a}
+                </div>
               </details>
             ))}
           </div>
@@ -361,64 +450,81 @@ function PlanCard({
   isLoading: boolean
 }) {
   return (
-    <div 
-      className={`relative rounded-card border-2 transition-all ${
-        isSelected 
-          ? 'border-primary bg-primary-soft shadow-lg shadow-primary/10'
-          : 'border-gray-200 bg-white hover:border-gray-300 hover:shadow-md'
-      }`}
+    <div
+      className={cn(
+        'relative flex cursor-pointer flex-col rounded-2xl border-2 bg-white p-4 shadow-card transition-all duration-200 active:scale-[0.99]',
+        isSelected ? 'border-swiggy' : 'border-transparent hover:border-gray-200'
+      )}
       onClick={onSelect}
     >
       {plan.popular && (
-        <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-          <span className="px-3 py-1 bg-primary text-white text-xs font-medium rounded-full">
-            Most Popular
-          </span>
-        </div>
+        <span className="absolute -top-2.5 left-4 rounded-full bg-swiggy px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
+          Most Popular
+        </span>
       )}
 
-      <div className="p-8">
-        <h3 className="text-2xl font-bold text-gray-900 mb-2">{plan.name}</h3>
-        <p className="text-gray-600 mb-6">{plan.description}</p>
-        
-        <div className="mb-6">
-          <span className="text-4xl font-bold text-gray-900">₹{plan.price.toLocaleString()}</span>
-          <span className="text-gray-500 ml-2">/month</span>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h3 className="text-[16px] font-extrabold text-text">{plan.name}</h3>
+          <p className="mt-0.5 text-[11.5px] text-text-secondary">{plan.description}</p>
         </div>
-
-        <ul className="space-y-3 mb-8">
-          {plan.features.map((feature, i) => (
-            <li key={i} className="flex items-start gap-3 text-gray-700">
-              <svg className="w-5 h-5 text-green-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-              <span className="text-sm">{feature}</span>
-            </li>
-          ))}
-        </ul>
-
-        <button
-          onClick={(e) => { e.stopPropagation(); onSubscribe(); }}
-          disabled={isLoading}
-          className={`w-full py-3 px-4 rounded-card font-medium text-center transition-all ${
-            isSelected
-              ? 'bg-primary text-white hover:bg-primary-hover'
-              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-          } disabled:opacity-50 disabled:cursor-not-allowed`}
-        >
-          {isLoading ? (
-            <span className="flex items-center justify-center gap-2">
-              <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-              </svg>
-              Processing...
-            </span>
-          ) : (
-            `Get ${plan.name} Plan`
+        <span
+          className={cn(
+            'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 transition-colors',
+            isSelected ? 'border-swiggy bg-swiggy text-white' : 'border-gray-300 text-transparent'
           )}
-        </button>
+          aria-hidden="true"
+        >
+          <Check size={12} strokeWidth={3} />
+        </span>
       </div>
+
+      <div className="mt-3 flex items-baseline gap-1">
+        <span className="text-[26px] font-black tracking-tight text-text">
+          ₹{plan.price.toLocaleString('en-IN')}
+        </span>
+        <span className="text-[12px] font-medium text-text-secondary">/month</span>
+      </div>
+
+      <ul className="mt-3 flex-1 space-y-2">
+        {plan.features.map((feature, i) => (
+          <li key={i} className="flex items-start gap-2 text-[12px] leading-snug text-text-secondary">
+            <Check size={14} className="mt-0.5 shrink-0 text-veg" strokeWidth={2.5} aria-hidden="true" />
+            {feature}
+          </li>
+        ))}
+      </ul>
+
+      <button
+        onClick={(e) => { e.stopPropagation(); onSubscribe(); }}
+        disabled={isLoading}
+        className={cn(
+          'mt-4 w-full rounded-xl px-4 py-2.5 text-[13px] font-bold transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60',
+          isSelected
+            ? 'bg-swiggy text-white hover:bg-swiggy-dark'
+            : 'border border-gray-200 bg-white text-text hover:border-swiggy/50 hover:text-swiggy-dark'
+        )}
+      >
+        {isLoading ? (
+          <span className="flex items-center justify-center gap-2">
+            <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" aria-hidden="true">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+            </svg>
+            Processing...
+          </span>
+        ) : (
+          `Get ${plan.name} plan`
+        )}
+      </button>
     </div>
+  )
+}
+
+function TableMark({ included }: { included: boolean }) {
+  return included ? (
+    <Check size={15} className="mx-auto text-veg" strokeWidth={2.5} aria-label="Included" />
+  ) : (
+    <X size={15} className="mx-auto text-gray-300" strokeWidth={2} aria-label="Not included" />
   )
 }

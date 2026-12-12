@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { connection, NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { validateCreateMeal, validateMealsQuery } from '@/lib/validations/meal'
 
@@ -15,6 +15,7 @@ const supabase = createClient(
  */
 export async function GET(request: NextRequest) {
   try {
+    await connection()
     const { searchParams } = new URL(request.url)
     
     // Validate query parameters
@@ -47,6 +48,7 @@ export async function GET(request: NextRequest) {
         cuisine_type,
         nutrition_info,
         available_slots,
+        time_slots,
         max_capacity,
         hygiene_score,
         created_at,
@@ -74,7 +76,7 @@ export async function GET(request: NextRequest) {
       query = query.lte('price', max_price)
     }
     if (available_only) {
-      query = query.gt('available_slots', '{}')
+      query = query.gt('available_slots', 0)
     }
 
     const { data: meals, error, count } = await query
@@ -88,7 +90,10 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json({
-      meals: meals || [],
+      meals: (meals || []).map((meal) => ({
+        ...meal,
+        available_slots: meal.time_slots || []
+      })),
       pagination: {
         total: count || 0,
         limit,
@@ -133,7 +138,8 @@ export async function POST(request: NextRequest) {
         price: mealData.price,
         cuisine_type: mealData.cuisine_type,
         nutrition_info: mealData.nutrition_info || {},
-        available_slots: mealData.available_slots,
+        available_slots: mealData.max_capacity,
+        time_slots: mealData.available_slots,
         max_capacity: mealData.max_capacity,
         restaurant_id: mealData.restaurant_id,
         hygiene_score: 5.0 // Default hygiene score
@@ -146,6 +152,7 @@ export async function POST(request: NextRequest) {
         cuisine_type,
         nutrition_info,
         available_slots,
+        time_slots,
         max_capacity,
         hygiene_score,
         created_at
@@ -167,7 +174,12 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    return NextResponse.json({ meal }, { status: 201 })
+    return NextResponse.json({
+      meal: {
+        ...meal,
+        available_slots: meal.time_slots || []
+      }
+    }, { status: 201 })
   } catch (error) {
     console.error('POST /api/meals error:', error)
     return NextResponse.json(

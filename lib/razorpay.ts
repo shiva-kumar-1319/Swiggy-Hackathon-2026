@@ -59,6 +59,9 @@ export interface RazorpayWebhookPayload {
         method: string
         captured: boolean
         created_at: number
+        signature?: string
+        error_code?: string
+        error_description?: string
       }
     }
     subscription?: {
@@ -235,7 +238,7 @@ export const RAZORPAY_CLIENT_CONFIG = {
   description: 'Hostel Mess Replacement Subscription',
   image: '/logo.png', // Add your logo
   theme: {
-    color: '#3B82F6' // Blue theme
+    color: '#FC8019'
   }
 }
 
@@ -259,6 +262,7 @@ export function getCheckoutOptions(
 ) {
   return {
     ...RAZORPAY_CLIENT_CONFIG,
+    key: RAZORPAY_CLIENT_CONFIG.key_id,
     order_id: orderId,
     amount: amount,
     prefill: {

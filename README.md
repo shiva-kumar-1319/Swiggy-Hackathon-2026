@@ -56,6 +56,10 @@ messmate/
 3. Go to SQL Editor → Run `lib/schema.sql`
 4. Run `lib/seed.sql` for sample data
 
+For an existing project, run `lib/migrations/2026-12-12-meal-catalog.sql` first, then rerun `lib/seed.sql`. Today's Menu now uses the student's exact dietary category and supports searching dish names, restaurant names, and locations. The demo catalog has 8 vegetarian, 6 vegan, and 6 non-vegetarian meals with local illustrative photos, prices, sample ratings, and estimated delivery times.
+
+The sample restaurant locations refer to the IIIT Delhi campus and the ratings/ETAs are illustrative demo values, not verified live listings. Local image sources and license information are recorded in `public/images/meals/sources.txt`.
+
 ### 2. Configure Environment
 
 ```bash
@@ -72,7 +76,7 @@ npm test
 Tests verify:
 - All 6 tables exist
 - 3 restaurants seeded
-- 10 meals seeded across 3 restaurants
+- 20 meals seeded across 3 restaurants and 3 dietary categories
 - Hygiene scores 4.0-5.0
 - RLS policies declared
 - Indexes created
@@ -115,6 +119,10 @@ npm run lint
 # Type check
 npx tsc --noEmit
 ```
+
+In development, OTP codes are printed to the browser console and user profiles are stored in that browser only. This avoids sending mock-auth requests through Supabase RLS. In production, phone OTP uses Supabase Auth and creates the user profile after verification.
+
+Development plan checkout uses Razorpay test mode and simulates subscription persistence locally; it does not charge a real payment method or write subscriptions to Supabase. Run `lib/migrations/2026-12-12-gym-plan.sql` on an existing Supabase project to enable the Gym plan.
 
 ## Competition Deliverables
 
