@@ -94,6 +94,9 @@ test('the main link opens login with both phone and email available', async ({ p
   await email.click()
   await expect(page.locator('#email')).toBeVisible()
   await expect(page.locator('#password')).toBeVisible()
+  await gotoHydrated(page, '/?method=phone')
+  await expect(page).toHaveURL(/\/login\?method=phone$/)
+  await expect(phone).toHaveAttribute('aria-current', 'page')
 })
 
 test('failed Swiggy connection offers email login and preserves the destination', async ({page})=>{
