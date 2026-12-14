@@ -1,3 +1,4 @@
+import { awaitingApproval } from '@/lib/swiggy/availability'
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -72,7 +73,7 @@ export default function Home() {
               </Link>
               <Link href="/login">
                 <Button size="lg" variant="secondary" fullWidth>
-                  Continue with Swiggy
+                  {awaitingApproval ? 'Try phone demo' : 'Continue with Swiggy'}
                 </Button>
               </Link>
             </div>

@@ -1,6 +1,7 @@
 'use client'
 
 import { PlanPanel, localPlan } from '@/app/swiggy/DemoCheckout'
+import { awaitingApproval } from '@/lib/swiggy/availability'
 import NextLink from 'next/link'
 
 import { useState, useEffect, useSyncExternalStore } from 'react'
@@ -68,7 +69,7 @@ export default function SubscribePage() {
   return <main className="mx-auto max-w-3xl px-4 py-8">
     <h1 className="text-2xl font-extrabold">Choose your plan</h1>
     <PlanPanel examples />
-    <div className="flex gap-6 text-sm font-bold text-orange-800"><NextLink href="/admin">Admin dashboard</NextLink><NextLink href="/swiggy">Swiggy menus →</NextLink></div>
+    <div className="flex gap-6 text-sm font-bold text-orange-800"><NextLink href="/admin">Admin dashboard</NextLink><NextLink href={awaitingApproval?'/today':'/swiggy'}>{awaitingApproval?'Full campus menu':'Swiggy menus'} →</NextLink></div>
   </main>
 }
 

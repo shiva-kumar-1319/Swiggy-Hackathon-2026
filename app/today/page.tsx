@@ -6,6 +6,7 @@ import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import { ArrowRight, ChevronRight, Sparkles, Timer } from 'lucide-react'
+import { awaitingApproval } from '@/lib/swiggy/availability'
 import { PlanPanel, localPlan } from '@/app/swiggy/DemoCheckout'
 import { BookingSheet } from '@/components/BookingSheet'
 import { CategoryTabs } from '@/components/CategoryTabs'
@@ -171,8 +172,8 @@ export default function TodayPage() {
       } : undefined} />}
       <div className="mt-4">
         <SearchBar value={searchTerm} onChange={setSearchTerm} />
-        <Link href="/swiggy" className="mt-3 flex items-center justify-between rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm font-semibold text-orange-900">
-          Compare nearby menus on Swiggy
+        <Link href={awaitingApproval?'/subscribe':'/swiggy'} className="mt-3 flex items-center justify-between rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm font-semibold text-orange-900">
+          {awaitingApproval?'View your monthly budget':'Compare nearby menus on Swiggy'}
           <ArrowRight size={16} aria-hidden="true" />
         </Link>
       </div>

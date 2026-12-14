@@ -5,6 +5,7 @@ import { findPlaces } from '@/lib/swiggy/places'
 import { exchange, forget, refresh, save, sessionFor, start } from '@/lib/swiggy/oauth'
 import { newStore, withOffers } from '@/lib/swiggy/demo'
 
+import { awaitingApproval } from '@/lib/swiggy/availability'
 import { hosted, hostedMenu, publicOrigin, swiggyCookie } from '@/lib/swiggy/hosted'
 
 const origin = hosted ? publicOrigin : process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
@@ -76,6 +77,7 @@ export async function POST(request: NextRequest) {
     return reply({ connected: true })
   }
   if (input.action === 'connect') {
+    if (awaitingApproval) return reply({ error:'Swiggy sign-in requires production domain approval.' },403)
     try {
       const result = await start(owner, callback)
       forget(key)

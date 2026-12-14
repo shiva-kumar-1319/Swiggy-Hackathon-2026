@@ -3,8 +3,24 @@ import { NextRequest } from 'next/server'
 
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();vi.unstubAllEnvs();vi.resetModules()})
 
+it('does not send hosted sign-in attempts to an unapproved callback',async()=>{
+  vi.stubEnv('NEXT_PUBLIC_HOSTED_DEMO','1')
+  vi.stubEnv('NEXT_PUBLIC_SWIGGY_MCP_APPROVED','0')
+  const {publicOrigin:origin}=await import('@/lib/swiggy/hosted')
+  const {POST}=await import('@/app/api/swiggy/route')
+  const http=vi.fn()
+  vi.stubGlobal('fetch',http)
+  const response=await POST(new NextRequest(origin+'/api/swiggy',{
+    method:'POST', headers:{origin,host:new URL(origin).host,'content-type':'application/json'},
+    body:JSON.stringify({action:'connect'})
+  }))
+  expect(response.status).toBe(403)
+  expect(http).not.toHaveBeenCalled()
+})
+
 it('completes hosted PKCE, reserves from a signed menu and settles only in the same demo',async()=>{
   vi.stubEnv('NEXT_PUBLIC_HOSTED_DEMO','1')
+  vi.stubEnv('NEXT_PUBLIC_SWIGGY_MCP_APPROVED','1')
   const {publicOrigin:origin,hostedMenu,verifyMenu,unpack}=await import('@/lib/swiggy/hosted')
   const swiggy=await import('@/app/api/swiggy/route')
   const plan=await import('@/app/api/swiggy/plan/route')

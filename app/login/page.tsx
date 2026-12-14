@@ -13,6 +13,7 @@ import {
   signUpWithEmail,
   type AuthMode
 } from '@/lib/auth'
+import { awaitingApproval } from '@/lib/swiggy/availability'
 import { supabase } from '@/lib/supabase'
 import { ArrowRight, Smartphone } from 'lucide-react'
 import { useUserStore } from '@/stores/userStore'
@@ -50,9 +51,52 @@ function modeHref(mode: AuthMode, redirectPath: string | null): string {
 const inputClass =
   'w-full rounded-card border border-gray-300 px-4 py-3 text-gray-900 transition-colors placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary disabled:bg-gray-50 disabled:text-gray-500'
 
+function PhonePreview({emailHref}:{emailHref:string}) {
+  const router=useRouter()
+  const [code,setCode]=useState('')
+  const [answer,setAnswer]=useState('')
+  const [error,setError]=useState('')
+  const [expires,setExpires]=useState(0)
+  function issue() {
+    setCode(String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000))
+    setAnswer('')
+    setError('')
+    setExpires(Date.now()+120000)
+  }
+  return <form className="space-y-5" onSubmit={e=>{
+    e.preventDefault()
+    if (!code) return issue()
+    if (expires<=Date.now()) return setError('Demo code expired. Generate a new one.')
+    if (answer!==code) return setError('Enter the six digits shown above.')
+    setCode('')
+    router.push('/subscribe')
+  }}>
+    <div className="flex items-center gap-2 text-sm font-bold text-orange-800"><Smartphone size={19}/> Phone sign-in · Demo</div>
+    <div><h1 className="text-2xl font-extrabold text-stone-900">Try the student experience</h1>
+      <p className="mt-2 text-sm leading-6 text-stone-600">Swiggy phone verification is awaiting domain approval. This walkthrough uses a sample number and an on-screen code. No SMS or account access.</p></div>
+    <label className="block text-sm font-semibold">Sample mobile number
+      <input className={inputClass+' mt-2 bg-stone-50'} readOnly type="tel" value="+91 00000 00000"/>
+    </label>
+    {code && <>
+      <p role="status" className="rounded-xl bg-orange-50 p-3 text-orange-900">Demo code <b className="tracking-widest">{code}</b> · Valid for 2 minutes</p>
+      <label className="block text-sm font-semibold">Demo OTP
+        <input className={inputClass+' mt-2 tracking-widest'} required inputMode="numeric" autoComplete="off" maxLength={6} placeholder="6 digits" value={answer} onChange={e=>setAnswer(e.target.value.replace(/\D/g,''))}/>
+      </label>
+      <button type="button" className="text-sm font-semibold text-orange-800" onClick={issue}>Generate a new code</button>
+    </>}
+    {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+    <button className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-700 px-4 py-3 font-bold text-white hover:bg-orange-800">
+      {code?'Verify demo code':'Get demo OTP'} <ArrowRight size={17}/></button>
+    <div className="flex flex-wrap justify-between gap-3 text-sm font-semibold text-orange-800">
+      <Link href="/subscribe">Skip to meals</Link><Link href={emailHref}>Use email instead</Link>
+    </div>
+  </form>
+}
+
 function PhoneLogin({mode, redirectPath}:{mode:AuthMode;redirectPath:string|null}) {
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
+  if (awaitingApproval) return <PhonePreview emailHref={modeHref(mode,redirectPath)}/>
   async function connect() {
     setBusy(true)
     setError('')
@@ -122,12 +166,12 @@ function LoginContent() {
           </div>
 
           <AuthForm key={mode} mode={mode} redirectPath={redirectPath} />
-          <Link href="/login" className="mt-4 block text-center text-sm font-bold text-orange-800">Use Swiggy phone login</Link>
+          <Link href="/login" className="mt-4 block text-center text-sm font-bold text-orange-800">Back to phone sign-in</Link>
           </>}
         </section>
 
         <p className="text-center text-xs text-gray-500">
-          {email ? 'MessMate profiles use Supabase.' : 'Phone sign-in powered by Swiggy MCP.'}
+          {email ? 'MessMate profiles use Supabase.' : awaitingApproval ? 'For a saved MessMate profile, use email.' : 'Phone sign-in powered by Swiggy MCP.'}
         </p>
       </div>
     </main>

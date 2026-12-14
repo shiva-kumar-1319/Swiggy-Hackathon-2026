@@ -1,6 +1,6 @@
 # MessMate · Campus meals with a monthly budget
 
-[**Open the live demo**](https://swiggy-hackathon-2026.vercel.app) · [Swiggy phone sign-in](https://swiggy-hackathon-2026.vercel.app/login) · [Try a meal](https://swiggy-hackathon-2026.vercel.app/subscribe) · [Operations](https://swiggy-hackathon-2026.vercel.app/admin)
+[**Open the live demo**](https://swiggy-hackathon-2026.vercel.app) · [Phone demo](https://swiggy-hackathon-2026.vercel.app/login) · [Try a meal](https://swiggy-hackathon-2026.vercel.app/subscribe) · [Operations](https://swiggy-hackathon-2026.vercel.app/admin)
 
 **Swiggy Food for Thought 2.0 · Independent student prototype**
 
@@ -8,13 +8,13 @@ A hostel student has paid for dinner at the mess but expects to miss it after cl
 
 MessMate lets the student compare meals, reserve credit and collect at a shared pickup point. A staff scan turns the reservation into a sale exactly once. The restaurant sees collected orders and can record costs and discarded food for that day.
 
-> **Demo boundary** · Swiggy handles phone verification and read-only Food discovery. The monthly credit, order tracking, pickup settlement and reporting are simulations. No payment is collected and no Swiggy order is placed. The public demo uses one browser profile for every role.
+> **Demo boundary** · The localhost developer flow uses Swiggy for phone verification and read-only Food discovery. The public domain awaits Swiggy approval and uses a sample phone, an on-screen code and campus meals. No SMS is sent. The monthly credit, order tracking, pickup settlement and reporting are simulations. No payment is collected and no Swiggy order is placed. The public demo uses one browser profile for every role.
 
 ## Review the experience in two minutes
 
 | Step | What to try | What to check |
 | --- | --- | --- |
-| 1 · Discover | [Continue with Swiggy](https://swiggy-hackathon-2026.vercel.app/login) and complete phone verification on Swiggy, or [skip to campus examples](https://swiggy-hackathon-2026.vercel.app/subscribe) | Search by college, area, current location or saved address when connected. The example menu works without OAuth. |
+| 1 · Discover | [Try the phone demo](https://swiggy-hackathon-2026.vercel.app/login) using the displayed sample code, or [skip to campus examples](https://swiggy-hackathon-2026.vercel.app/subscribe) | On localhost, connect Swiggy to search by college, area, current location or saved address. The example menu works without OAuth. |
 | 2 · Reserve | Select ₹2,499 and reserve one ₹100 Idli Vada Combo from the example menu | ₹2,499 balance, ₹100 held and ₹2,399 available. Check the meal count before booking. |
 | 3 · Track | Open [My orders](https://swiggy-hackathon-2026.vercel.app/orders), wait about 15 seconds and copy the pickup code | The QR appears only at the ready stage. Try cancellation on a separate reservation. |
 | 4 · Collect | In another tab of the **same browser**, open the [demo dashboard](https://swiggy-hackathon-2026.vercel.app/admin), then [Scan pickup](https://swiggy-hackathon-2026.vercel.app/partner/delivery). Paste the code and verify twice. | The first scan settles ₹100. The second warns staff against another handoff. Held credit returns to zero. |
@@ -81,8 +81,10 @@ flowchart TB
   Staff --> Web
   Partner --> Web
   Admin --> Web
-  Web --> Food["/api/swiggy · OAuth PKCE"]
+  Web -->|Local or approved domain| Food["/api/swiggy · OAuth PKCE"]
   Food --> MCP["Swiggy Food MCP · discovery only"]
+  Web -->|Public walkthrough| Sample["Sample phone and campus dishes"]
+  Sample --> Plan
   Web --> Plan["/api/swiggy/plan · reserve / cancel / collect"]
   Web --> Ops["/api/operations · scoped reports"]
   Plan --> Rules["Reservation ledger · integer paise"]
@@ -120,7 +122,7 @@ Available ── reserve ──► Held ──► Preparing ──► In transit
 
 ### Run locally
 
-Use Node.js 24, npm and a Supabase project. From the repository root:
+Use Node.js 24, npm and a Supabase project. Create the environment file below, then run these commands from the repository root.
 
 ```sh
 npm ci
@@ -135,7 +137,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_PUBLIC_ANON_KEY
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
-Open [localhost](http://localhost:3000/login). Swiggy OAuth uses `http://localhost:3000/api/swiggy` locally and `https://swiggy-hackathon-2026.vercel.app/api/swiggy` for the official site. A fork needs its own authorized redirect URI. See the [Swiggy developer quickstart](https://mcp.swiggy.com/builders/docs/start/developer/). Registration alone does not guarantee production access.
+Open [localhost](http://localhost:3000/login). Swiggy OAuth uses `http://localhost:3000/api/swiggy` locally and `https://swiggy-hackathon-2026.vercel.app/api/swiggy` for the official site. A fork needs its own authorized redirect URI. See the [Swiggy developer quickstart](https://mcp.swiggy.com/builders/docs/start/developer/). The hosted callback is registered but Swiggy has not yet allowlisted it. [Request production access](https://mcp.swiggy.com/builders/access/) for Food and the exact HTTPS callback above. Only after approval, set `NEXT_PUBLIC_SWIGGY_MCP_APPROVED=1` in Vercel Production and redeploy. This restores the Swiggy-hosted phone prompt. The placeholder phone demo grants no authenticated permissions.
 
 <details>
 <summary>Local staff setup, optional services and deployment</summary>

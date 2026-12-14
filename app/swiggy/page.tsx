@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, ChevronRight, MapPin, Search, Store, Utensils } from 'lucide-react'
+import { awaitingApproval } from '@/lib/swiggy/availability'
 import { hostedDemo } from '@/lib/plan/client'
 import { supabase } from '@/lib/supabase'
 import type { Addresses, Restaurants, Menu } from '@/lib/swiggy/food'
@@ -49,6 +50,7 @@ export default function SwiggyPage() {
   const [checkout, setCheckout] = useState<CheckoutView>()
 
   useEffect(() => {
+    if (awaitingApproval) return
     let active = true
     const auth = new URLSearchParams(window.location.search).get('auth')
     if (auth) window.history.replaceState(null, '', '/swiggy')
@@ -127,6 +129,14 @@ export default function SwiggyPage() {
     setMenuPage(page)
   })
 
+  if (awaitingApproval) return (
+    <main className="mx-auto w-full max-w-3xl space-y-4 px-4 py-8 text-stone-900">
+      <h1 className="text-3xl font-extrabold">Campus meals</h1>
+      <p className="text-sm leading-6 text-stone-600">Live Swiggy menus require approval for this domain. Explore sample meals with demo credit and a working QR pickup instead.</p>
+      <Link className={primary} href="/today">Explore campus menu <ArrowRight size={16}/></Link>
+      <PlanPanel examples/>
+    </main>
+  )
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-6 text-stone-900 sm:py-12">
       <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
