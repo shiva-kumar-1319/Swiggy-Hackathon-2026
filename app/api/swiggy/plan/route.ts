@@ -6,14 +6,15 @@ import { requireUser } from '@/lib/apiAuth'
 import { DEMO_MENU_MEALS } from '@/lib/demoMenu'
 import { findMealSnapshot } from '@/lib/orders'
 import { sessionFor } from '@/lib/swiggy/oauth'
-import { cancel, collect, database, fund, hash, overview, PlanError, register, reserve, secret } from '@/lib/plan/store'
+import { cutoffAt, pickupPoints } from '@/lib/plan/batch'
+import { remaining, cancel, collect, database, fund, hash, overview, PlanError, register, reserve, secret } from '@/lib/plan/store'
 import { failure, localPost, operator, respond } from '@/lib/plan/auth'
 
 const command = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('state') }),
   z.strictObject({ action: z.enum(['subscribe','topup']), amount: z.number().int(), attempt: z.uuid() }),
   z.strictObject({ action: z.literal('book'), offer: z.string().min(1).max(5000), restaurant:z.string().max(250).optional(), expected: z.number().positive(),
-    attempt: z.uuid(), quantity: z.number().int().min(1).max(4), pickup: z.enum(['Campus gate', 'Hostel lobby']) }),
+    attempt: z.uuid(), quantity: z.number().int().min(1).max(4), cutoff: z.number().int().optional(), pickup: z.enum(pickupPoints) }),
   z.strictObject({ action: z.literal('cancel'), id: z.string().max(40) }),
   z.strictObject({ action: z.literal('pickup'), token: z.string().regex(/^MMD1\.[A-Za-z0-9_-]{43}$/) }),
 ])
@@ -62,8 +63,11 @@ export async function POST(req: NextRequest) {
           id = reserve(db,student,offer,input)
         }
       }
-      const campus = db.prepare("SELECT id,discount,active FROM kitchens").all()
-      const response = respond({ ...overview(db,student), id, campus, guest: !account })
+      const now = Date.now()
+      const campus = db.prepare("SELECT id,discount,active FROM kitchens").all().map(k => ({
+        ...k, remaining: remaining(db, String(k.id), now)
+      }))
+      const response = respond({ ...overview(db,student,now), now, cutoff:cutoffAt(now), id, campus, guest: !account })
       if (!account && !cookie) response.cookies.set('mm_student',key,{ httpOnly:true, secure:hosted, sameSite:'strict',path:'/api/swiggy',maxAge:7776000 })
       return response
     })

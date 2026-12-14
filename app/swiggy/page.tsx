@@ -144,6 +144,8 @@ export default function SwiggyPage() {
           <ArrowLeft size={16} /> Campus meals
         </Link>
         {connected && <div className="flex flex-wrap items-center gap-3">
+            <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-900">Swiggy MCP · Read-only discovery</span>
+            <span className="text-xs">Bookings and payments are simulated.</span>
           <button className="text-sm text-stone-600 hover:underline" disabled={busy} onClick={disconnect}>Disconnect</button>
         </div>}
       </div>

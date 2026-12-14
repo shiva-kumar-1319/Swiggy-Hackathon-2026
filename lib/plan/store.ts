@@ -1,3 +1,4 @@
+import { batchSize, cutoffAt, interval, plans } from './batch'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
@@ -28,6 +29,7 @@ export function openStore(file = ':memory:') {
       meal TEXT, photo TEXT, quantity INTEGER, unit INTEGER, total INTEGER, pickup TEXT,
       created INTEGER, expires INTEGER, token TEXT UNIQUE, collected INTEGER, cancelled INTEGER,
       UNIQUE(student,attempt));
+    CREATE INDEX IF NOT EXISTS batch_usage ON meals(kitchen, created);
     CREATE INDEX IF NOT EXISTS meals_by_student ON meals(student, created);
     CREATE TABLE IF NOT EXISTS overhead(id TEXT PRIMARY KEY, kitchen TEXT, day TEXT,
       cost INTEGER, grams INTEGER, wasteCost INTEGER, UNIQUE(kitchen,day));
@@ -80,7 +82,7 @@ export function fund(db: DB, student: string, kind: 'subscribe' | 'topup', amoun
     const { active } = wallet(db, student, now)
     if (kind === 'subscribe') {
       if (active) throw new PlanError('Your plan is already active. Use a top-up instead.')
-      if (![1999, 2499, 2999].includes(amount)) throw new PlanError('Choose a valid plan.')
+      if (!plans.includes(amount)) throw new PlanError('Choose a valid plan.')
       db.prepare('INSERT OR REPLACE INTO plans VALUES(?,?,?)').run(student, amount * 100, now + 30 * 86400000)
     } else {
       if (!active) throw new PlanError('Renew your plan before adding funds.')
@@ -115,7 +117,16 @@ export function overview(db: DB, student: string, now = Date.now()) {
 }
 export type Overview = ReturnType<typeof overview>
 
-export type Reservation = { quantity: number; pickup: string; attempt: string; expected: number }
+// Prepared meals still consume kitchen capacity if the student cancels.
+export function remaining(db: DB, kitchen: string, now: number) {
+  const cutoff = cutoffAt(now)
+  const row = db.prepare(`SELECT COALESCE(SUM(quantity),0) used FROM meals
+    WHERE kitchen=? AND created>=? AND created<? AND (cancelled IS NULL OR cancelled>=created+5000)`)
+    .get(kitchen, cutoff - interval, cutoff)!
+  return Math.max(0, batchSize - Number(row.used))
+}
+
+export type Reservation = { cutoff?: number; quantity: number; pickup: string; attempt: string; expected: number }
 export function reserve(db: DB, student: string, offer: Offer | undefined, input: Reservation, now = Date.now()) {
   return transaction(db, () => {
     const prior = db.prepare('SELECT id FROM meals WHERE student=? AND attempt=?').get(student, input.attempt)
@@ -126,6 +137,10 @@ export function reserve(db: DB, student: string, offer: Offer | undefined, input
     const unit = Math.round(offer.basePrice * (100 - Number(kitchen.discount)))
     if (unit !== Math.round(input.expected * 100) || unit <= 0) throw new PlanError('Price changed. Reopen the menu before booking.')
     if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 4) throw new PlanError('Select 1 to 4 meals.')
+    if (offer.kitchen.startsWith('campus:')) {
+      if (input.cutoff !== cutoffAt(now)) throw new PlanError('Batch closed. Review the next window and reserve again.')
+      if (input.quantity > remaining(db, offer.kitchen, now)) throw new PlanError('Insufficient kitchen capacity for this batch.')
+    }
     const total = unit * input.quantity
     const plan = wallet(db, student, now)
     if (!plan.active) throw new PlanError('Activate or renew your monthly plan.')

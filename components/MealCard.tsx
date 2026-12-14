@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import { Clock, Plus, Star, UtensilsCrossed } from 'lucide-react'
-import { BLUR_DATA_URL, DIET_META, FALLBACK_MEAL_IMAGE, formatRupees } from '@/lib/constants'
+import { BLUR_DATA_URL, DIET_META, FALLBACK_MEAL_IMAGE } from '@/lib/constants'
 import type { Meal } from '@/lib/types/meal'
 import { cn } from '@/lib/utils'
 
@@ -10,17 +10,18 @@ interface MealCardProps {
   meal: Meal
   onSelect?: () => void
   className?: string
+  remaining?: number
   preload?: boolean
 }
 
-export function MealCard({ meal, onSelect, className, preload = false }: MealCardProps) {
+export function MealCard({ meal, remaining, onSelect, className, preload = false }: MealCardProps) {
   const diet = DIET_META[meal.dietary_pref]
   const nutrition = meal.nutrition_info as Record<string, number> | null
   const calories = nutrition?.calories
   const rating = meal.average_rating ?? 4.5
   const ratingCount = meal.rating_count ?? 0
   const eta = meal.delivery_eta_minutes ?? 30
-  const slotsLeft = meal.available_slots?.length ?? 0
+  const slotsLeft = remaining ?? meal.available_slots?.length ?? 0
 
   return (
     <article
@@ -48,7 +49,7 @@ export function MealCard({ meal, onSelect, className, preload = false }: MealCar
 
         {slotsLeft > 0 ? (
           <span className="absolute right-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-text shadow-sm backdrop-blur">
-            {slotsLeft} slots left
+            {slotsLeft} {remaining===undefined?'windows':'left'}
           </span>
         ) : (
           <span className="absolute right-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-danger shadow-sm backdrop-blur">
@@ -56,10 +57,10 @@ export function MealCard({ meal, onSelect, className, preload = false }: MealCar
           </span>
         )}
 
-        <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-md bg-[#24693a] px-2 py-1 text-xs font-bold text-white shadow-sm">
+        {ratingCount>0 && <span className="absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-md bg-[#24693a] px-2 py-1 text-xs font-bold text-white shadow-sm">
           <Star size={12} fill="currentColor" aria-hidden="true" />
           {rating.toFixed(1)}
-        </span>
+        </span>}
       </div>
 
       <div className="flex flex-1 flex-col gap-2 p-3.5">
@@ -68,7 +69,7 @@ export function MealCard({ meal, onSelect, className, preload = false }: MealCar
             {meal.name}
           </h3>
           <span className="shrink-0 text-[15px] font-bold text-text">
-            {formatRupees(meal.price)}
+            {('₹'+meal.price.toLocaleString('en-IN',{maximumFractionDigits:2}))}
           </span>
         </div>
 
@@ -85,8 +86,9 @@ export function MealCard({ meal, onSelect, className, preload = false }: MealCar
           </span>
           <span className="inline-flex items-center gap-1">
             <Clock size={12} aria-hidden="true" />
-            {eta} min pickup
+            {remaining===undefined ? eta+' min pickup' : 'Batch pickup'}
           </span>
+          {!!nutrition?.protein && <span>{nutrition.protein} g protein</span>}
           <span className="inline-flex items-center gap-1">
             <UtensilsCrossed size={12} aria-hidden="true" />
             {calories ? `${calories} kcal` : 'Fresh daily'}

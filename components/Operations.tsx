@@ -1,5 +1,7 @@
 'use client'
 
+import { Pilot } from './Pilot'
+import { batchSize } from '@/lib/plan/batch'
 import { demoRequest, hostedDemo } from '@/lib/plan/client'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -109,6 +111,7 @@ export default function Operations({ admin }:{admin:boolean}) {
         <p className="text-xs font-semibold opacity-80">{title}</p><p className="my-1 break-words text-xl font-extrabold tracking-tight sm:text-2xl">{value}</p>
         <p className="text-xs opacity-75">{note}</p>
       </div>)}</section>
+    {admin && <Pilot/>}
     <section className={box}>
       <h2 className="text-lg font-bold">Daily meal sales</h2>
       {d.pickups===0 ? <p className="mt-3 rounded-xl bg-stone-50 p-4">No pickups in this period. Reservations and plan deposits are excluded from sales.</p> :
@@ -133,6 +136,8 @@ export default function Operations({ admin }:{admin:boolean}) {
     {k && <section className={box+' space-y-4'} key={k.id+d.date+JSON.stringify(k.entry)+k.discount}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-extrabold">{k.name} · {k.active?'Active':'Closed'}</h2>
+        {k.id.startsWith('campus:') && <p className="my-2">Current batch · {k.remaining} of {batchSize} portions left at last refresh</p>}
+        <p className="my-2 text-stone-600">{k.atRisk} portions at risk from late cancellations or expired holds in this period. Record actual unsold food below. Students receive their full hold back.</p>
         <button className={secondary} disabled={busy} onClick={()=>refresh({action:'status',active:!k.active})}>{k.active?'Close for new orders':'Reopen kitchen'}</button>
       </div>
       <form className="flex flex-wrap items-end gap-3" onSubmit={e=>{e.preventDefault();void refresh({action:'discount',percent:Number(new FormData(e.currentTarget).get('percent'))})}}>

@@ -12,7 +12,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "MessMate - Affordable Daily Mess Meals",
   description:
-    "AI-powered hostel mess replacement with affordable batch delivery and hygiene transparency.",
+    "Compare campus meals, plan outside food spending and collect reservations by QR.",
 };
 
 // Root layout keeps the warm Swiggy-inspired surface across all pages

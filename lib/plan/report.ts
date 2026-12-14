@@ -1,3 +1,4 @@
+import { remaining } from './store'
 import type { DB } from './store'
 
 export const dayIST = (t: number) => new Date(t + 19800000).toISOString().slice(0, 10)
@@ -34,7 +35,10 @@ export function report(db: DB, scope: string, period: 'week' | 'month', date: st
     const loss = entries.reduce((s, e) => s + e.wasteCost, 0)
     const missing = new Set(settled.map(o=>dayIST(o.collected!)).filter(day=>!entries.some(e=>e.day===day))).size
     const current = entries.find(e => e.day === date)
-    return { ...k, missing, sales: sales / 100, count: settled.length, meals: settled.reduce((s,o)=>s+o.quantity,0),
+    const atRisk = orders.filter(o => o.kitchen === k.id && o.created >= start && o.created < end &&
+      (o.cancelled ? o.cancelled >= o.created + 5000 : !o.collected && o.expires <= now))
+      .reduce((s,o) => s + o.quantity, 0)
+    return { ...k, atRisk, remaining: remaining(db,k.id,now), missing, sales: sales / 100, count: settled.length, meals: settled.reduce((s,o)=>s+o.quantity,0),
       fees: fees / 100, payout: (sales - fees) / 100, waste, loss: loss / 100, cost: cost / 100,
       profit: (sales - fees - cost - loss) / 100, logged: entries.length,
       entry: current ? { cost: current.cost / 100, grams: current.grams, wasteCost: current.wasteCost / 100 } : null }
