@@ -143,7 +143,7 @@ function LoginContent() {
     <main className="flex min-h-[calc(100vh-68px)] items-center justify-center bg-gray-50 px-4 py-12 md:min-h-screen">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center">
-          <Link href="/" className="text-3xl font-bold text-gray-900">MessMate</Link>
+          <Link href="/about" className="text-3xl font-bold text-gray-900">MessMate</Link>
           <p className="mt-2 text-gray-600">Campus meals on a monthly budget</p>
         </div>
 

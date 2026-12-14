@@ -81,6 +81,21 @@ async function mockSupabaseUsers(page: Page) {
   })
 }
 
+test('the main link opens login with both phone and email available', async ({ page }) => {
+  await gotoHydrated(page, '/')
+  await expect(page).toHaveURL(/\/login$/)
+  const methods = page.getByRole('navigation', { name: 'Sign-in method' })
+  const phone = methods.getByRole('link', { name: /^Phone( demo)?$/ })
+  const email = methods.getByRole('link', { name: 'Email' })
+  await expect(phone).toBeVisible()
+  await expect(email).toBeVisible()
+  await phone.click()
+  await expect(page.getByRole('button', { name: /Continue with Swiggy|Get demo OTP/ })).toBeVisible()
+  await email.click()
+  await expect(page.locator('#email')).toBeVisible()
+  await expect(page.locator('#password')).toBeVisible()
+})
+
 test('failed Swiggy connection offers email login and preserves the destination', async ({page})=>{
   await page.route('**/api/swiggy',route=>fulfillJson(route,{error:'Unavailable'},502))
   await page.route('**/auth/v1/token**',async route=>{

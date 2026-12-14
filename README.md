@@ -1,22 +1,62 @@
-# MessMate · Campus meals with a monthly budget
+# MessMate · Hostel meals on a monthly budget
+
+![Next.js](https://img.shields.io/badge/Next.js-111111?style=flat-square&logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?style=flat-square&logo=react)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-0F172A?style=flat-square&logo=tailwindcss)
+![Swiggy Food MCP](https://img.shields.io/badge/Swiggy_Food_MCP-FC8019?style=flat-square&logo=swiggy&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-16382C?style=flat-square&logo=supabase)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite)
+![FastAPI](https://img.shields.io/badge/FastAPI-00796B?style=flat-square&logo=fastapi&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-111111?style=flat-square&logo=vercel)
 
 [**Open the live demo**](https://swiggy-hackathon-2026.vercel.app) · [Email login](https://swiggy-hackathon-2026.vercel.app/login?method=email) · [Phone demo](https://swiggy-hackathon-2026.vercel.app/login?method=phone) · [Try a meal](https://swiggy-hackathon-2026.vercel.app/subscribe) · [Operations](https://swiggy-hackathon-2026.vercel.app/admin)
 
 **Swiggy Food for Thought 2.0 · Independent student prototype**
 
-A hostel student has paid for dinner at the mess but expects to miss it after class. What can they get nearby, how much of their monthly food budget will remain, and what happens if plans change again?
+## The problem · Students can end up paying twice for dinner
 
-MessMate lets the student compare meals, reserve credit and collect at a shared pickup point. A staff scan turns the reservation into a sale exactly once. The restaurant sees collected orders and can record costs and discarded food for that day.
+A student pays a compulsory mess fee, misses dinner after a late lab and buys another meal. The same extra expense arises when the menu repeats or the student loses confidence in the food. A delivery discount only reduces the second bill.
+
+In July 2022, students at **IIIT Basara, Telangana**, fell ill after a hostel lunch, according to a [media alert archived by India's Integrated Disease Surveillance Programme](https://idsp.mohfw.gov.in/WriteReadData/l892s/14707674351659432561.pdf). The incident illustrates why access to an alternative matters. Food safety still requires independent kitchen checks. The incident was separate from our Hyderabad research.
+
+Our Balapur and MVSR Engineering College fieldwork covered **12 hostels and four restaurant quotes**. The hostel records list 370 students in total. Eight hostels marked mess fees as compulsory, and reported monthly fees across the 12 ranged from **₹4,500 to ₹8,000**. Recurring concerns included repetitive curries, hygiene and late preparation.
+
+## How MessMate works
+
+1. **Students choose a meal.** Compare nearby options, check how many meals fit the monthly credit and select a shared pickup point. A reservation holds the price. A cancellation or timeout releases it.
+2. **Staff confirm pickup.** One valid QR scan deducts the held amount. Scanning again shows that the meal was collected and leaves the balance unchanged.
+3. **Kitchens track the result.** Managers can close ordering, review weekly and monthly sales, and record costs and waste. Swiggy could group demand into predictable pickup windows and earn a fee on collected meals.
+
+The first pilot should target meals students already buy outside. At hostels with compulsory fees, replacing mess spending would require an opt-out or credit agreement. Until then, compare each student's **total food spend** before and during the pilot.
+
+## What could 12 hostels generate in a year?
+
+**Base case · ₹22.2 lakh in meal sales, ₹2.22 lakh in platform fee revenue and ₹44,400 left after direct pickup costs.** These are estimates for one academic year. No paid pilot has established adoption or net profit.
+
+Assume each active student collects 20 meals per month for 10 months at ₹100 each. The model uses a hypothetical 10% platform fee and ₹8 direct pickup cost per meal. Only collected meals count toward sales. Adding money to a plan produces no fee in this model.
+
+| Uptake among 370 students | Active students | Meals per year | Meal sales | Platform fees | After pickup costs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 10% | 37 | 7,400 | ₹7,40,000 | ₹74,000 | ₹14,800 |
+| **30%** | **111** | **22,200** | **₹22,20,000** | **₹2,22,000** | **₹44,400** |
+| 50% | 185 | 37,000 | ₹37,00,000 | ₹3,70,000 | ₹74,000 |
+
+At 30% uptake, 111 × 20 × 10 gives 22,200 pickups. Each ₹100 sale sends ₹90 to the kitchen and ₹10 to the platform. After ₹8 for pickup, ₹2 remains before overhead, support, refunds, taxes and payment costs. At **₹10 per pickup** that margin disappears. The pilot needs to measure the cost per successful handoff, including missed collections.
+
+The 370 figure is the sum of the student counts in the hostel records. It gives a planning population. Individual survey participation and willingness to pay must be measured separately. The fee and cost assumptions are illustrative and carry no endorsement from Swiggy.
+
+## Try the prototype
 
 > **Demo boundary** · The localhost developer flow uses Swiggy for phone verification and read-only Food discovery. The public domain awaits Swiggy approval and uses a sample phone, an on-screen code and campus meals. No SMS is sent. The monthly credit, order tracking, pickup settlement and reporting are simulations. No payment is collected and no Swiggy order is placed. The public demo uses one browser profile for every role.
 
 ### Sign-in options
 
-The login page offers **Phone** and **Email**. On the public site, email is selected while Swiggy approval is pending. Use email and password for a saved Supabase profile. The phone demo uses a sample number and grants no account access.
+The [main link](https://swiggy-hackathon-2026.vercel.app/) opens **Phone demo** and **Email** side by side. Email is selected by default on the public site. Use email and password for a saved Supabase profile. Choose Phone demo to try pickup without an account. The [product overview](https://swiggy-hackathon-2026.vercel.app/about) is also available from the MessMate logo.
 
 On localhost or an approved deployment, select Phone to open Swiggy’s verification page for menu access. If the initial connection fails or times out, MessMate opens the email form. Email sign-in cannot authorize Swiggy menu access.
 
-## Review the experience in two minutes
+### Review the experience in two minutes
 
 | Step | What to try | What to check |
 | --- | --- | --- |
@@ -32,9 +72,7 @@ To inspect a single kitchen, generate its manager key in the admin demo and use 
 
 ### 1. Campus insight
 
-The research question in Balapur, Hyderabad was how often hostel students pay twice for a meal occasion. A compulsory mess fee can remain payable even when a student buys dinner elsewhere. A cheaper alternative only helps if it reduces **total food spend** or gives students enough flexibility to justify the extra cost.
-
-The team collected hostel observations, student feedback and restaurant quotations. The design reflects two constraints from that work.
+The two MVSR campus hostel entries account for 119 of the 370 students. Start with those two hostels to test whether one pickup point can serve enough diners. The four kitchens quoted ₹3,250–₹6,000 for 50 meals, or ₹65–₹120 per meal. At the modelled ₹90 kitchen payout, some menus would already exceed the budget. Compare portions and confirm what each quote covers before choosing the menu.
 
 | Constraint | Product decision | What a pilot must establish |
 | --- | --- | --- |
@@ -79,7 +117,7 @@ For a planning scenario of 50 successful pickups per day over 14 days, ₹8 per 
 
 ```mermaid
 flowchart TB
-  Student["Student · phone sign-in / campus menu"]
+  Student["Student · email or phone demo / campus menu"]
   Staff["Delivery · QR scanner"]
   Partner["Restaurant · costs and availability"]
   Admin["Admin · sales and exceptions"]
