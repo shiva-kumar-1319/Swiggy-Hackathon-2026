@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
 import { demoRequest, hostedDemo } from '@/lib/plan/client'
+import { allowance, batchSize, clockIST, pickupPoints, plans } from '@/lib/plan/batch'
 import { Copy, Minus, Plus, Wallet, X } from 'lucide-react'
 import type { Overview } from '@/lib/plan/store'
 import { DEMO_MENU_MEALS } from '@/lib/demoMenu'
@@ -16,7 +17,8 @@ const date = (n: number) => new Date(n).toLocaleString('en-IN', { day: 'numeric'
 const cta = 'rounded-xl bg-orange-700 px-4 py-3 text-sm font-bold text-white hover:bg-orange-800 disabled:opacity-50'
 const link = 'text-sm font-bold text-orange-800 hover:underline disabled:opacity-50'
 const chip = 'rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-orange-50 disabled:opacity-40'
-type Data = Overview & { id?: string; guest: boolean; campus: {id:string; active:number; discount:number}[] }
+export type PlanData = Overview & { now:number; cutoff:number; id?: string; guest: boolean; campus: {id:string; active:number; remaining:number; discount:number}[] }
+type Data = PlanData
 export type CheckoutView = { dish: { name:string; price?: number | null; offer?: string; imageUrl?: string | null }; restaurant:string; kitchen?:string }
 
 async function update(body: object): Promise<Data> {
@@ -28,7 +30,7 @@ async function update(body: object): Promise<Data> {
   return result
 }
 
-type Props = { view?: CheckoutView; close?: () => void; history?: boolean; examples?: boolean }
+type Props = { planned?:number; setPlanned?:(n:number|undefined)=>void; group?:number; onPlan?:(data:Data)=>void; view?: CheckoutView; close?: () => void; history?: boolean; examples?: boolean }
 export function PlanPanel(props: Props) {
   const [owner,setOwner] = useState<string>()
   useEffect(()=>{
@@ -40,14 +42,15 @@ export function PlanPanel(props: Props) {
   return <StudentPlan key={owner} owner={owner} {...props}/>
 }
 
-function StudentPlan({ owner, view: supplied, close, history = false, examples = false }: Props & {owner:string}) {
+function StudentPlan({ owner, planned, setPlanned, group=1, onPlan, view: supplied, close, history = false, examples = false }: Props & {owner:string}) {
   const [example,setExample] = useState<CheckoutView>()
   const view = supplied ?? example
   const [mode,setMode] = useState<'fund'|'orders'|'track'>()
   const [active,setActive] = useState('')
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
-  const [quantity,setQuantity] = useState(1)
+  const [customQuantity,setQuantity] = useState<number>()
+  const quantity = customQuantity ?? group
   const [pickup,setPickup] = useState('Campus gate')
   const [copied,setCopied] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -56,6 +59,12 @@ function StudentPlan({ owner, view: supplied, close, history = false, examples =
     refreshInterval: d => d?.orders.some(o => o.step < 4) ? 2000 : 30000,
     keepPreviousData:false, revalidateOnFocus:true, refreshWhenHidden: true, dedupingInterval: 900, shouldRetryOnError:false,
   })
+  useEffect(() => { if (data) onPlan?.(data) }, [data, onPlan])
+  useEffect(()=>{
+    if (!data?.cutoff) return
+    const timer=setTimeout(()=>void mutate(),Math.max(250,data.cutoff-data.now+100))
+    return ()=>clearTimeout(timer)
+  },[data,mutate])
   const open = Boolean((view || mode) && data)
   useEffect(() => {
     const el = dialog.current
@@ -67,13 +76,17 @@ function StudentPlan({ owner, view: supplied, close, history = false, examples =
   const { wallet:w, orders } = data
   const order = orders.find(o=>o.id===active)
   const kitchen = data.campus?.find(k=>k.id===view?.kitchen)
+  const campus = view?.dish.offer?.startsWith('campus:')
+  const left = campus ? kitchen?.remaining ?? batchSize : 4
+  const limit = Math.min(4, left)
+  const { days, daily } = allowance(w.available,w.until,data.now,planned)
   const unit = Math.round((view?.dish.price ?? 0) * (100-(kitchen?.discount ?? 0))) / 100
   const total = Math.round(unit*quantity*100)/100
   const short = Math.round((total-w.available)*100)/100
   const countAt = (price:number) => Math.floor(Math.round(w.available*100)/Math.round(price*100))
   const current = orders.filter(o=>o.step<4)
   function dismiss() {
-    setMode(undefined); setActive(''); setError(''); setQuantity(1); setPickup('Campus gate'); setCopied(false)
+    setMode(undefined); setActive(''); setError(''); setQuantity(undefined); setPickup('Campus gate'); setCopied(false)
     setExample(undefined)
     close?.()
   }
@@ -96,9 +109,10 @@ function StudentPlan({ owner, view: supplied, close, history = false, examples =
   const funding = <div className="space-y-3 rounded-xl bg-orange-50 p-4">
     <p className="font-bold">{w.active ? 'Top up your plan' : w.until ? 'Renew for 30 days' : 'Choose a 30-day budget'}</p>
     <p className="text-xs leading-5">{w.active ? 'A top-up adds credit without changing the expiry date.' : 'Unused credit carries over when you renew. No automatic renewal.'} Demo credit only. No real payment.</p>
-    <div className="flex flex-wrap gap-2">{(w.active ? [250,500,1000] : [1999,2499,2999]).map(n=>
+    {!w.active && <p className="text-xs">Try ₹499 for occasional meals. That covers 5 meals at ₹99. Your hostel fee stays separate.</p>}
+    <div className="flex flex-wrap gap-2">{(w.active ? [250,500,1000] : plans).map(n=>
       <button key={n} className={chip} disabled={busy} onClick={()=>send({action:w.active?'topup':'subscribe',amount:n})}>
-        {w.active ? '+ ' : ''}{money(n)}
+        {w.active ? '+ ' : ''}{money(n)}{!w.active && n===499 && ' trial'}
       </button>)}</div>
   </div>
   const list = orders.length ? orders.map(o=><button key={o.id} className="flex w-full items-center justify-between gap-3 border-b border-stone-100 py-3 text-left" onClick={()=>{setActive(o.id);setMode('track');setError('')}}>
@@ -120,6 +134,16 @@ function StudentPlan({ owner, view: supplied, close, history = false, examples =
           {!history && <button className={link} onClick={()=>setMode('orders')}>My orders ({orders.length})</button>}
         </div>
       </div>
+      {w.active && days>0 && <div className="mt-3 border-t border-orange-200 pt-3 text-sm">
+        <b>{money(daily)} per {planned ? "planned " : ""}day</b> · {days} days left · {countAt(99)} meals at ₹99
+        {setPlanned && <label className="mt-2 flex flex-wrap items-center gap-2 text-xs">Days you plan to buy meals
+          <select className="rounded-lg border bg-white p-2" value={planned ? Math.min(planned,days) : ''} onChange={e=>setPlanned(Number(e.target.value)||undefined)}>
+            <option value="">All remaining days</option>
+            {Array.from({length:days},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}
+          </select>
+        </label>}
+        <p className="mt-1 text-xs text-stone-600">Based on available credit. Adjust planned days as your schedule changes.</p>
+      </div>}
       {history ? <div className="mt-4">{list}</div> : current.length>0 && <button className={link+' mt-3'} onClick={()=>{setActive(current[0].id);setMode('track')}}>Track order · {current[0].status} →</button>}
     </section>
     {examples && <section className="mb-6 space-y-2">
@@ -154,13 +178,16 @@ function StudentPlan({ owner, view: supplied, close, history = false, examples =
         {order.pickupToken && <>
           <QRDisplay mode="order" orderId={order.id} pickupToken={order.pickupToken} pickupLocation={order.pickup}/>
           {hostedDemo && <p>For a demo scan, open the <a target="_blank" rel="noreferrer" className={link} href="/admin">demo dashboard</a> first, then paste the code into the partner scanner in this browser.</p>}
+          <details><summary className="cursor-pointer font-semibold">Show demo code for manual entry</summary>
+            <input aria-label="Demo pickup code" className="mt-2 w-full rounded-lg border p-2" readOnly value={order.pickupToken} onFocus={e=>e.target.select()} />
+          </details>
           <p>Show this code to delivery staff to collect your meal and deduct {money(order.total)} once.</p>
           <div className="flex flex-wrap justify-between gap-2">
             <button className={link} onClick={async()=>{try {await navigator.clipboard.writeText(order.pickupToken!);setCopied(true)} catch {setError('Use the QR code above.')}}}><Copy className="inline" size={14}/> {copied?'Copied':'Copy pickup code'}</button>
             <a className={link} target="_blank" rel="noreferrer" href="/partner/delivery">Open partner scanner ↗</a>
           </div>
         </>}
-        {order.step<4 && <><p>Held until {date(order.expires)}. Cancellation or expiry releases the full amount.</p>
+        {order.step<4 && <><p>Held until {date(order.expires)}. Cancellation or expiry releases the full amount. Once cooking starts, the kitchen still counts those portions.</p>
           <button className={chip} disabled={busy} onClick={()=>send({action:'cancel',id:order.id})}>Cancel reservation</button></>}
         {order.step===4 && <p>Pickup confirmed. This QR can’t be used again.</p>}
         <p className="font-bold">{money(w.available)} available</p>
@@ -168,19 +195,21 @@ function StudentPlan({ owner, view: supplied, close, history = false, examples =
         <div className="flex items-center gap-3"><MealPhoto name={view.dish.name} url={view.dish.imageUrl ?? undefined}/>
           <div><b>{view.dish.name}</b><p>{view.restaurant}</p><p>{money(unit)} each</p></div></div>
         {!!kitchen?.discount && <p className="font-semibold text-emerald-800">{kitchen.discount}% campus discount applied</p>}
-        <div className="flex items-center justify-between">Quantity <div className="flex items-center gap-3">
+        {campus && <p className="rounded-xl bg-orange-50 p-3">Book by {clockIST(data.cutoff)} IST · {left} portions left in this kitchen batch. Demo pickup unlocks in 15 seconds.</p>}
+        <div className="flex items-center justify-between">Group size · 1 meal each <div className="flex items-center gap-3">
           <button className={chip} aria-label="Decrease quantity" disabled={busy||quantity===1} onClick={()=>setQuantity(quantity-1)}><Minus size={16}/></button>{quantity}
-          <button className={chip} aria-label="Increase quantity" disabled={busy||quantity===4} onClick={()=>setQuantity(quantity+1)}><Plus size={16}/></button>
+          <button className={chip} aria-label="Increase quantity" disabled={busy||quantity>=limit} onClick={()=>setQuantity(quantity+1)}><Plus size={16}/></button>
         </div></div>
-        <label className="flex items-center justify-between">Pickup point<select className={chip} value={pickup} disabled={busy} onChange={e=>setPickup(e.target.value)}><option>Campus gate</option><option>Hostel lobby</option></select></label>
+        <label className="flex items-center justify-between">Pickup point<select className={chip} value={pickup} disabled={busy} onChange={e=>setPickup(e.target.value)}>{pickupPoints.map(point=><option key={point}>{point}</option>)}</select></label>
         <div className="space-y-1 border-t border-stone-200 pt-3">
           <p className="flex justify-between font-bold">Reservation total <span>{money(total)}</span></p>
           {w.active && <p>{money(w.available)} available · {short>0 ? money(short)+' short' : money(Math.max(0,-short))+' left after booking'}</p>}
           {w.active && unit>0 && <p className="text-xs font-semibold text-orange-800">At this price, your available balance covers {countAt(unit)} meals.</p>}
+          {quantity>1 && <p className="text-xs">One QR for {quantity} people. Collect all meals together.</p>}
           <p className="text-xs leading-5 text-stone-600">Held for 30 minutes. Deducted only at QR pickup. No real order or charge.</p>
         </div>
-        {kitchen?.active===0 ? <p>This kitchen is closed for new bookings.</p> : !w.active || short>0 ? funding :
-          <button className={cta+' w-full'} disabled={busy} onClick={()=>send({action:'book',offer:view.dish.offer,restaurant:view.restaurant,quantity,pickup,expected:unit})}>Reserve meal · {money(total)}</button>}
+        {quantity>limit ? <p role="alert">{left ? 'Reduce your group size.' : 'Batch full. Try the next window.'}</p> : kitchen?.active===0 ? <p>This kitchen is closed for new bookings.</p> : !w.active || short>0 ? funding :
+          <button className={cta+' w-full'} disabled={busy} onClick={()=>send({action:'book',cutoff:campus?data.cutoff:undefined,offer:view.dish.offer,restaurant:view.restaurant,quantity,pickup,expected:unit})}>Reserve meal · {money(total)}</button>}
       </>}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-900">{error}</p>}
     </dialog>}

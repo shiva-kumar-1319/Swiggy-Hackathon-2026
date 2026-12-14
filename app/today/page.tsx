@@ -7,7 +7,10 @@ import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import { ArrowRight, ChevronRight, Sparkles, Timer } from 'lucide-react'
 import { awaitingApproval } from '@/lib/swiggy/availability'
-import { PlanPanel, localPlan } from '@/app/swiggy/DemoCheckout'
+import { neighbours } from '@/lib/plan/matches'
+import { PickupGuide } from '@/components/PickupGuide'
+import { allowance, batchSize, clockIST, pickupPoints } from '@/lib/plan/batch'
+import { PlanPanel, localPlan, type PlanData } from '@/app/swiggy/DemoCheckout'
 import { BookingSheet } from '@/components/BookingSheet'
 import { CategoryTabs } from '@/components/CategoryTabs'
 import { EmptyState } from '@/components/EmptyState'
@@ -19,7 +22,7 @@ import {
   MEAL_CATEGORIES,
   ORDER_STATUS_META,
   UNSPLASH_MEALS,
-  resolvePickupLocation,
+
 } from '@/lib/constants'
 import { DEMO_MENU_MEALS } from '@/lib/demoMenu'
 import { fetchTodayMeals } from '@/lib/meals'
@@ -31,6 +34,17 @@ import { useIsAuthenticated, useProfileComplete, useUserStore } from '@/stores/u
 import { cn } from '@/lib/utils'
 
 const emptySubscribe = () => () => {}
+
+function BatchClock({cutoff,now}:{cutoff:number;now:number}) {
+  const [seconds,setSeconds] = useState(Math.ceil((cutoff-now)/1000))
+  useEffect(()=>{
+    const start=Date.now()
+    const tick=()=>setSeconds(Math.max(0,Math.ceil((cutoff-now-(Date.now()-start))/1000)))
+    const timer=setInterval(tick,1000)
+    return ()=>clearInterval(timer)
+  },[cutoff,now])
+  return <>{seconds ? clockIST(cutoff)+' IST · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' left' : 'Updating next batch…'}</>
+}
 
 function getGreeting(): string {
   const hour = new Date().getHours()
@@ -62,6 +76,12 @@ export default function TodayPage() {
   const profileComplete = useProfileComplete()
   const user = useUserStore((state) => state.user)
 
+  const [planned,setPlanned] = useState<number>()
+  const [plan,setPlan] = useState<PlanData>()
+  const [filter,setFilter] = useState('All prices')
+  const [group,setGroup] = useState(1)
+  const [calories,setCalories] = useState(false)
+  const [protein,setProtein] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
   const [category, setCategory] = useState<MealCategory['id']>('all')
   const [selectedMeal, setSelectedMeal] = useState<MenuMeal | null>(null)
@@ -105,23 +125,30 @@ export default function TodayPage() {
     )
   }, [orders])
 
-  const filteredMeals = useMemo(() => {
-    return meals.filter((meal) => {
-      if (category !== 'all' && meal.dietary_pref !== category) return false
-      return matchesSearch(meal, searchTerm)
-    })
-  }, [meals, category, searchTerm])
-
-  const specials = useMemo(
-    () => [...meals].sort((a, b) => b.average_rating - a.average_rating).slice(0, 6),
-    [meals]
-  )
-
-  const recommended = useMemo(
-    () => [...filteredMeals].sort((a, b) => b.average_rating - a.average_rating),
-    [filteredMeals]
-  )
-
+  const daily = plan?.wallet.active ? allowance(plan.wallet.available,plan.wallet.until,plan.now,planned).daily : 0
+  const catalog = useMemo(() => {
+    const sample = localPlan && meals.every(m=>m.id.startsWith('demo-'))
+    return (sample ? DEMO_MENU_MEALS : meals).map(meal => {
+      const k = plan?.campus.find(row=>row.id==='campus:'+meal.restaurant_id)
+      const remaining = localPlan ? k?.active===0 ? 0 : k?.remaining ?? batchSize : undefined
+      const price = Math.round(meal.price*(100-(k?.discount??0)))/100
+      return { ...meal, price, remaining, original: meal }
+    }).sort((a,b) => Number(a.remaining===0)-Number(b.remaining===0) || a.price-b.price || b.average_rating-a.average_rating)
+  }, [meals,plan])
+  const recommended = catalog.filter(m => {
+    if (category!=='all' && m.dietary_pref!==category) return false
+    if (calories && (!m.nutrition_info?.calories || m.nutrition_info.calories>500)) return false
+    if (protein && Number(m.nutrition_info?.protein ?? 0)<20) return false
+    if (filter==='Under ₹100' && m.price>=100) return false
+    if (filter==='Daily budget' && Math.round(m.price*group*100)>Math.round(daily*100)) return false
+    if (filter==='Campus combos' && m.price>119) return false
+    if (group>1 && (m.remaining??0)<group) return false
+    return matchesSearch(m,searchTerm)
+  })
+  const specials = recommended.filter(m=>m.price<=119 && m.remaining!==0).slice(0,6)
+  const suggestions = neighbours(catalog, recommended.filter(m=>m.remaining!==0),
+    plan?.orders.filter(o=>o.step===4).map(o=>o.meal) ?? [], Math.min(119,(plan?.wallet.available??0)/group))
+  const rest = recommended.filter(m=>!specials.includes(m))
   const openBooking = (meal: Meal) => {
     setSelectedMeal(meal as MenuMeal)
     setSheetOpen(true)
@@ -141,8 +168,8 @@ export default function TodayPage() {
 
   const greeting = getGreeting()
   const formattedDate = getFormattedDate()
-  const firstName = user?.name?.split(' ')[0] || 'there'
-  const pickupLocation = resolvePickupLocation(user?.hostel_block)
+  const firstName = user?.name?.split(' ')[0] || ''
+
   const activeStatusMeta = activeOrder ? ORDER_STATUS_META[activeOrder.status] : null
 
   return (
@@ -151,31 +178,31 @@ export default function TodayPage() {
         <div className="min-w-0">
           <p className="text-[13px] font-medium text-text-secondary">{formattedDate}</p>
           <h1 className="mt-0.5 text-[22px] font-extrabold leading-tight tracking-tight text-text">
-            {greeting}, {firstName}
+            {greeting}{firstName && ', '+firstName}
           </h1>
           <p className="mt-1 flex items-center gap-1 text-[13px] text-text-secondary">
-            What would you like to eat today?
+            Already pay for mess? Plan only the meals you buy outside.
           </p>
         </div>
-        <Link
+        {!localPlan && <Link
           href="/orders"
           className="mt-1 inline-flex shrink-0 items-center gap-1 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-text shadow-sm transition-colors hover:border-swiggy/50 hover:text-swiggy-dark"
         >
           My Orders
           <ChevronRight size={14} aria-hidden="true" />
-        </Link>
+        </Link>}
       </section>
 
-      {localPlan && <PlanPanel close={()=>setSheetOpen(false)} view={sheetOpen && selectedMeal ? {
+      {localPlan && <PlanPanel planned={planned} setPlanned={setPlanned} group={group} onPlan={setPlan} close={()=>setSheetOpen(false)} view={sheetOpen && selectedMeal ? {
         restaurant:selectedMeal.restaurant_name, kitchen:'campus:'+selectedMeal.restaurant_id,
         dish:{ name:selectedMeal.name,price:selectedMeal.price,imageUrl:selectedMeal.image_url,offer:'campus:'+selectedMeal.id }
       } : undefined} />}
       <div className="mt-4">
         <SearchBar value={searchTerm} onChange={setSearchTerm} />
-        <Link href={awaitingApproval?'/subscribe':'/swiggy'} className="mt-3 flex items-center justify-between rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm font-semibold text-orange-900">
-          {awaitingApproval?'View your monthly budget':'Compare nearby menus on Swiggy'}
+        {!awaitingApproval && <Link href="/swiggy" className="mt-3 flex items-center justify-between rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm font-semibold text-orange-900">
+          Compare nearby menus on Swiggy
           <ArrowRight size={16} aria-hidden="true" />
-        </Link>
+        </Link>}
       </div>
 
       {activeOrder && activeStatusMeta && (
@@ -204,19 +231,17 @@ export default function TodayPage() {
           <div className="min-w-0">
             <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">
               <Sparkles size={11} aria-hidden="true" />
-              Campus favourite
+              Campus pickup · {localPlan ? "Demo" : "Today"}
             </span>
             <h2 className="mt-1.5 text-lg font-extrabold leading-tight">
-              Fresh mess meals,
-              <br />
-              zero cooking.
+              {specials.length ? 'Meals from ₹'+specials[0].price : 'Find your next meal'}
             </h2>
             <p className="mt-1 text-[12px] font-medium text-white/90">
-              Verified kitchens · Hygiene rated · Batch pickup at {pickupLocation}
+              {localPlan ? pickupPoints.join(' or ') : 'Choose a pickup window at checkout'}
             </p>
             <span className="mt-2 inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 text-[11px] font-bold text-swiggy-dark">
               <Timer size={12} aria-hidden="true" />
-              Book before 11:15 AM
+              {plan ? <BatchClock key={plan.cutoff} cutoff={plan.cutoff} now={plan.now}/> : 'Check availability at checkout'}
             </span>
           </div>
           <div className="relative h-[104px] w-[104px] shrink-0 overflow-hidden rounded-full border-4 border-white/25 shadow-lg sm:h-[120px] sm:w-[120px]">
@@ -235,11 +260,27 @@ export default function TodayPage() {
         <span className="absolute -right-6 -top-8 h-24 w-24 rounded-full bg-white/10" aria-hidden="true" />
       </section>
 
-      <section className="mt-6">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {['All prices','Under ₹100','Campus combos',...(plan?.wallet.active?['Daily budget']:[])].map(f=>
+          <button key={f} aria-pressed={filter===f} onClick={()=>setFilter(f)} className="rounded-full border bg-white px-3 py-2 text-xs font-bold aria-pressed:bg-stone-900 aria-pressed:text-white">{f==='Daily budget'?f+' · ₹'+daily:f}</button>)}
+        <button aria-pressed={protein} onClick={()=>setProtein(!protein)} className="rounded-full border bg-white px-3 py-2 text-xs font-bold aria-pressed:bg-stone-900 aria-pressed:text-white">20g+ protein</button>
+        <button aria-pressed={calories} onClick={()=>setCalories(!calories)} className="rounded-full border bg-white px-3 py-2 text-xs font-bold aria-pressed:bg-stone-900 aria-pressed:text-white">Up to 500 kcal</button>
+        {localPlan && <label className="rounded-full border bg-white px-3 py-2 text-xs font-bold">Group size <select value={group} onChange={e=>setGroup(Number(e.target.value))}>{[1,2,3,4].map(n=><option key={n}>{n}</option>)}</select></label>}
+      </div>
+      {localPlan && <p className="mt-2 text-xs text-stone-600">Campus combos up to ₹119 · Sample prices, ratings and nutrition. One pickup and one wallet per group.</p>}
+      {localPlan && <PickupGuide/>}
+      {suggestions.length>0 && <section className="mt-5 rounded-2xl bg-emerald-50 p-4 text-emerald-950">
+        <h2 className="font-bold">Based on your pickups</h2>
+        <p className="text-xs">Similar cuisine, price and protein within your credit. Check ingredients before ordering.</p>
+        <div className="mt-2 flex flex-wrap gap-2">{suggestions.map(m=>
+          <button key={m.id} className="rounded-xl bg-white p-3 text-left text-sm font-bold" onClick={()=>openBooking(m.original)}>{m.name} · ₹{m.price}</button>)}</div>
+      </section>}
+      <CategoryTabs categories={MEAL_CATEGORIES} active={category} onChange={setCategory} className="mt-4"/>
+      {specials.length>0 && <section className="mt-6">
         <div className="mb-3 flex items-end justify-between gap-3">
           <div>
-            <h2 className="text-[17px] font-extrabold tracking-tight text-text">Today&apos;s Special</h2>
-            <p className="text-[12px] text-text-secondary">Highest rated by students this week</p>
+            <h2 className="text-[17px] font-extrabold tracking-tight text-text">Campus combos</h2>
+            <p className="text-[12px] text-text-secondary">Lowest prices first · up to ₹119 per person</p>
           </div>
           <span className="rounded-full bg-primary-soft px-2.5 py-1 text-[11px] font-bold text-swiggy-dark">
             {specials.length} dishes
@@ -249,42 +290,37 @@ export default function TodayPage() {
         <div className="scrollbar-hide -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
           {specials.map((meal, index) => (
             <div key={meal.id} className="w-[248px] shrink-0 snap-start sm:w-[272px]">
-              <MealCard meal={meal} preload={index < 2} onSelect={() => openBooking(meal)} />
+              <MealCard meal={meal} preload={index < 2} remaining={meal.remaining} onSelect={() => openBooking(meal.original)} />
             </div>
           ))}
         </div>
-      </section>
+      </section>}
 
-      <section className="mt-7">
+      {(rest.length>0 || recommended.length===0) && <section className="mt-7">
         <div className="mb-3 flex items-end justify-between gap-3">
           <div>
-            <h2 className="text-[17px] font-extrabold tracking-tight text-text">Recommended for You</h2>
+            <h2 className="text-[17px] font-extrabold tracking-tight text-text">More meals</h2>
             <p className="text-[12px] text-text-secondary">
-              {searchTerm ? `Results for “${searchTerm.trim()}”` : 'Fresh from verified campus kitchens'}
+              {searchTerm ? `Results for “${searchTerm.trim()}”` : 'Sorted by price per meal'}
             </p>
           </div>
           <span className="shrink-0 text-[12px] font-medium text-text-secondary">
-            {recommended.length} items
+            {rest.length} items
           </span>
         </div>
 
-        <CategoryTabs
-          categories={MEAL_CATEGORIES}
-          active={category}
-          onChange={setCategory}
-          className="mb-4"
-        />
+
 
         {recommended.length === 0 ? (
           <EmptyState
             title="No dishes found"
-            description="Try another dish, cuisine or restaurant at your campus."
+            description={filter==='Daily budget'?'Try fewer planned days or a smaller group, or view all prices.':'Try another dish, cuisine or restaurant at your campus.'}
             action={
               <button
                 type="button"
                 onClick={() => {
                   setSearchTerm('')
-                  setCategory('all')
+                  setCategory('all'); setFilter('All prices'); setGroup(1); setProtein(false); setCalories(false)
                 }}
                 className="rounded-button bg-swiggy px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-swiggy-dark"
               >
@@ -294,12 +330,12 @@ export default function TodayPage() {
           />
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
-            {recommended.map((meal) => (
-              <MealCard key={meal.id} meal={meal} onSelect={() => openBooking(meal)} />
+            {rest.map((meal) => (
+              <MealCard key={meal.id} meal={meal} remaining={meal.remaining} onSelect={() => openBooking(meal.original)} />
             ))}
           </div>
         )}
-      </section>
+      </section>}
 
       {!localPlan && <BookingSheet
         meal={selectedMeal}

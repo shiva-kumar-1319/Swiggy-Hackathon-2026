@@ -46,6 +46,16 @@ At 30% uptake, 111 × 20 × 10 gives 22,200 pickups. Each ₹100 sale sends ₹9
 
 The 370 figure is the sum of the student counts in the hostel records. It gives a planning population. Individual survey participation and willingness to pay must be measured separately. The fee and cost assumptions are illustrative and carry no endorsement from Swiggy.
 
+## Campus pilot
+
+Start with outside meals students already buy. The ₹499 trial covers five ₹99 pickups and leaves ₹4. Compulsory hostel fees continue. A ₹69 sample meal earns ₹6.90 at a hypothetical 10% fee, below the ₹8 handoff assumption. Treat low prices as experiments requiring denser routes, lower costs or sponsor support.
+
+- **Student** — Compare the sample combos, filter by daily credit, calories or protein, or reserve up to four portions of one dish with one wallet. The daily guide divides available paise by the selected number of shopping days (defaulting to remaining 24-hour periods), rounding down. For example, choose five days for ₹99.80 per day on the trial. The nearest-neighbour suggestions use similar collected dishes within your filters and available credit. Nutrition values are examples.
+- **Kitchen** — Campus bookings use rolling 15-minute demo batches, 40 portions per kitchen across both pickup points. Server time decides the cutoff. Cancelling before the five-second preparation stage restores capacity. Later cancellations and expired meals release credit but remain counted as prepared. Staff see portions at risk separately from confirmed waste. The 15-second readiness timer compresses the journey for demonstrations.
+- **Research** — Open Sales & operations → Pilot tools. Adjust the route and kitchen assumptions independently of the sales ledger. With consent, record anonymous comparable purchases and willingness to pay. Export CSV before reloading. Answers stay in memory. Report sample size separately from hostel occupancy.
+
+[Five-slide outline and walkthrough](PILOT.md) · [Campus integration tests](tests/campus.test.ts)
+
 ## Try the prototype
 
 > **Demo boundary** · The localhost developer flow uses Swiggy for phone verification and read-only Food discovery. The public domain awaits Swiggy approval and uses a sample phone, an on-screen code and campus meals. No SMS is sent. The monthly credit, order tracking, pickup settlement and reporting are simulations. No payment is collected and no Swiggy order is placed. The public demo uses one browser profile for every role.
@@ -85,7 +95,7 @@ Raw responses, contact details and commercial quotes stay private. Hostel occupa
 
 A ₹2,499 plan funds **24 meals at ₹100**, **29 at ₹85**, or **7 at ₹349**. To cover 30 meals without a top-up, the average all-in price must be at most **₹83.30**. This makes a volume agreement and pickup density central to the proposal. A prepaid balance alone cannot guarantee affordability.
 
-The prototype offers ₹1,999, ₹2,499 and ₹2,999 budgets for 30 days, with ₹250, ₹500 or ₹1,000 top-ups. Renewal carries unused credit forward. A top-up leaves the expiry date unchanged.
+The prototype offers a ₹499 trial plus ₹1,999, ₹2,499 and ₹2,999 budgets for 30 days, with ₹250, ₹500 or ₹1,000 top-ups. Renewal carries unused credit forward. A top-up leaves the expiry date unchanged.
 
 ### 3. Swiggy opportunity and unit economics
 
