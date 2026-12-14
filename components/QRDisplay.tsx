@@ -17,6 +17,7 @@ type SubscriptionModeProps = {
 type OrderModeProps = {
   mode: 'order'
   orderId: string
+  pickupToken: string
   pickupLocation?: string
   pickupTime?: string
   className?: string
@@ -29,6 +30,7 @@ export function QRDisplay(props: QRDisplayProps) {
     return (
       <OrderQR
         orderId={props.orderId}
+        pickupToken={props.pickupToken}
         pickupLocation={props.pickupLocation}
         pickupTime={props.pickupTime}
         className={props.className}
@@ -47,16 +49,18 @@ export function QRDisplay(props: QRDisplayProps) {
 
 function OrderQR({
   orderId,
+  pickupToken,
   pickupLocation,
   pickupTime,
   className,
 }: {
   orderId: string
+  pickupToken: string
   pickupLocation?: string
   pickupTime?: string
   className?: string
 }) {
-  const qrData = JSON.stringify({ type: 'messmate-order', order: orderId })
+  const qrData = pickupToken
 
   return (
     <section

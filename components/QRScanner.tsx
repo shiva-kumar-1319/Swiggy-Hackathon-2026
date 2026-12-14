@@ -19,7 +19,6 @@ export interface QRScannerProps {
 export function QRScanner({ onScan, disabled = false }: QRScannerProps) {
   const scannerRef = useRef<ScannerHandle | null>(null)
   const [isScanning, setIsScanning] = useState(false)
-  const [manualCode, setManualCode] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   const stopScanning = async () => {
@@ -77,7 +76,7 @@ export function QRScanner({ onScan, disabled = false }: QRScannerProps) {
 
   const handleManualSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const value = manualCode.trim()
+    const value = String(new FormData(event.currentTarget).get('pickup') ?? '').trim()
     if (!value) {
       setError('Enter or scan a QR code first')
       return
@@ -112,8 +111,8 @@ export function QRScanner({ onScan, disabled = false }: QRScannerProps) {
         <input
           aria-label="QR code payload"
           data-testid="qr-manual-input"
-          value={manualCode}
-          onChange={(event) => setManualCode(event.target.value)}
+          name="pickup"
+          autoComplete="off"
           placeholder="Paste QR payload or subscription ID"
           className="min-w-0 flex-1 rounded-button border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:ring-2 focus:ring-primary/30"
           disabled={disabled}

@@ -191,48 +191,53 @@ export function verifyPaymentSignature(
   signature: string
 ): boolean {
   const keySecret = process.env.RAZORPAY_KEY_SECRET
-  
+
   if (!keySecret) {
     throw new Error('Razorpay key secret not configured')
   }
-  
+
   const generatedSignature = crypto
     .createHmac('sha256', keySecret)
     .update(`${orderId}|${paymentId}`)
     .digest('hex')
-  
-  return generatedSignature === signature
+
+  return timingSafeEqualHex(generatedSignature, signature)
+}
+
+function timingSafeEqualHex(expected: string, provided: string): boolean {
+  const expectedBuffer = Buffer.from(expected, 'utf8')
+  const providedBuffer = Buffer.from(provided, 'utf8')
+
+  if (expectedBuffer.length !== providedBuffer.length) return false
+  return crypto.timingSafeEqual(expectedBuffer, providedBuffer)
 }
 
 /**
- * Verify webhook signature
+ * Verify webhook signature. Webhooks are always verified, in every environment.
  */
 export function verifyWebhookSignature(
   payload: string,
   signature: string
 ): boolean {
   const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET
-  
+
   if (!webhookSecret) {
-    // In development, skip webhook verification
-    if (process.env.NODE_ENV === 'development') {
-      console.warn('Webhook secret not configured, skipping verification in development')
-      return true
-    }
-    throw new Error('Razorpay webhook secret not configured')
+    throw new Error(
+      'RAZORPAY_WEBHOOK_SECRET is not configured. Add it to the deployment environment before accepting webhooks.'
+    )
   }
-  
+
   const generatedSignature = crypto
     .createHmac('sha256', webhookSecret)
     .update(payload)
     .digest('hex')
-  
-  return generatedSignature === signature
+
+  return timingSafeEqualHex(generatedSignature, signature)
 }
 
-// Client-side configuration (for frontend)
+// Client-side configuration (for frontend). Never falls back to a hardcoded key.
 export const RAZORPAY_CLIENT_CONFIG = {
-  key_id: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || 'rzp_test_UAFwI32SSr4O26',
+  key_id: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '',
   currency: 'INR',
   name: 'MessMate',
   description: 'Hostel Mess Replacement Subscription',

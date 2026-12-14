@@ -59,8 +59,8 @@ function parseStatus(value: string | null): BatchStatus | undefined | null {
  * Query params: status, hostel_block, start_date, end_date, limit, offset
  */
 export async function GET(request: Request) {
+  await connection()
   try {
-    await connection()
     const { searchParams } = new URL(request.url)
     const status = parseStatus(searchParams.get('status'))
 

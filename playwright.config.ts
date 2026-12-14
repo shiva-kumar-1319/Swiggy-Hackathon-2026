@@ -3,7 +3,7 @@
 // E2E runs against the Next.js dev server with mocked Supabase auth responses
 export default defineConfig({
   testDir: './tests',
-  testMatch: '**/e2e.test.ts',
+  testMatch: ['**/e2e.test.ts', '**/swiggy.e2e.ts'],
   timeout: 90_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

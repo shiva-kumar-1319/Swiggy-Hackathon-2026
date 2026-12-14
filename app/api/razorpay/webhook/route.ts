@@ -1,208 +1,189 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { getServiceRoleClient } from '@/lib/apiAuth'
 import { verifyWebhookSignature, type RazorpayWebhookPayload } from '@/lib/razorpay'
+import { createSubscriptionQRCode } from '@/lib/qr'
 
-// Initialize Supabase client with service role for server-side operations
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
+const SUBSCRIPTION_DAYS = 30
+
+function subscriptionEndDate(start: Date): Date {
+  return new Date(start.getTime() + SUBSCRIPTION_DAYS * 24 * 60 * 60 * 1000)
+}
 
 /**
  * POST /api/razorpay/webhook
- * Handle Razorpay webhook events
- * 
- * Events handled:
- * - payment.captured: Payment successful, activate subscription
- * - payment.failed: Payment failed, notify user
- * - order.paid: Order paid, create subscription if not exists
+ * Razorpay webhooks are always signature-verified. Processing is idempotent:
+ * repeated captured events for an already-active subscription are no-ops.
  */
 export async function POST(request: NextRequest) {
+  let serviceClient: SupabaseClient
+
   try {
-    // Get raw body for signature verification
+    serviceClient = getServiceRoleClient()
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Payment webhook database access is not configured.',
+      },
+      { status: 503 }
+    )
+  }
+
+  try {
     const rawBody = await request.text()
     const signature = request.headers.get('x-razorpay-signature')
 
     if (!signature) {
-      console.error('Webhook missing signature header')
+      return NextResponse.json({ error: 'Missing signature header' }, { status: 400 })
+    }
+
+    let validSignature: boolean
+    try {
+      validSignature = verifyWebhookSignature(rawBody, signature)
+    } catch (error) {
       return NextResponse.json(
-        { error: 'Missing signature header' },
-        { status: 400 }
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Payment webhook verification is not configured.',
+        },
+        { status: 503 }
       )
     }
 
-    // Verify webhook signature
-    if (!verifyWebhookSignature(rawBody, signature)) {
-      console.error('Invalid webhook signature')
-      return NextResponse.json(
-        { error: 'Invalid signature' },
-        { status: 401 }
-      )
+    if (!validSignature) {
+      return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
     }
 
-    // Parse webhook payload
-    const payload: RazorpayWebhookPayload = JSON.parse(rawBody)
-    const { event, payload: eventPayload } = payload
+    const payload = JSON.parse(rawBody) as RazorpayWebhookPayload
 
-    console.log(`Processing Razorpay webhook: ${event}`)
+    if (!payload || typeof payload !== 'object' || typeof payload.event !== 'string') {
+      return NextResponse.json({ error: 'Invalid webhook payload' }, { status: 400 })
+    }
 
-    // Handle different event types
-    switch (event) {
+    switch (payload.event) {
       case 'payment.captured':
-        await handlePaymentCaptured(eventPayload)
-        break
-      
-      case 'payment.failed':
-        await handlePaymentFailed(eventPayload)
-        break
-      
       case 'order.paid':
-        await handleOrderPaid(eventPayload)
+        await handlePaymentCaptured(serviceClient, payload.payload)
         break
-      
+      case 'payment.failed':
+        await handlePaymentFailed(serviceClient, payload.payload)
+        break
       case 'subscription.charged':
-        await handleSubscriptionCharged(eventPayload)
-        break
-      
       case 'subscription.completed':
-        await handleSubscriptionCompleted(eventPayload)
         break
-      
       default:
-        console.log(`Unhandled webhook event: ${event}`)
+        break
     }
 
     return NextResponse.json({ received: true })
   } catch (error) {
     console.error('Webhook processing error:', error)
-    return NextResponse.json(
-      { error: 'Webhook processing failed' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: 'Webhook processing failed' }, { status: 500 })
   }
 }
 
-/**
- * Handle payment.captured event
- * Activate subscription and generate QR code
- */
-async function handlePaymentCaptured(payload: RazorpayWebhookPayload['payload']) {
-  const payment = payload.payment.entity
-  const orderId = payment.order_id
-  const paymentId = payment.id
-  const amount = payment.amount / 100 // Convert from paise to INR
+async function handlePaymentCaptured(
+  supabase: SupabaseClient,
+  payload: RazorpayWebhookPayload['payload']
+) {
+  const payment = payload.payment?.entity
+  if (!payment?.order_id) return
 
-  console.log(`Payment captured: ${paymentId} for order ${orderId}, amount: ₹${amount}`)
+  const { data: subscription, error: lookupError } = await supabase
+    .from('subscriptions')
+    .select('*')
+    .eq('razorpay_order_id', payment.order_id)
+    .maybeSingle()
 
-  try {
-    // Find subscription by order_id in notes or by user_id + plan
-    // First, try to get subscription from database using order_id
-    const { data: subscription } = await supabase
+  if (lookupError) {
+    throw lookupError
+  }
+
+  if (!subscription) {
+    console.warn(`[razorpay] No subscription row for captured order ${payment.order_id}`)
+    return
+  }
+
+  if (subscription.status === 'active') {
+    return
+  }
+
+  const startDate = new Date()
+  const endDate = subscriptionEndDate(startDate)
+  const qrCode = createSubscriptionQRCode(
+    subscription.id,
+    subscription.user_id,
+    subscription.plan_type,
+    SUBSCRIPTION_DAYS
+  )
+
+  const { data: updated, error: updateError } = await supabase
+    .from('subscriptions')
+    .update({
+      status: 'active',
+      qr_code: subscription.qr_code || qrCode,
+      start_date: subscription.start_date || startDate.toISOString(),
+      end_date: subscription.end_date || endDate.toISOString(),
+      razorpay_payment_id: payment.id,
+      activated_at: new Date().toISOString(),
+      failure_reason: null,
+    })
+    .eq('id', subscription.id)
+    .neq('status', 'active')
+    .select('id')
+    .maybeSingle()
+
+  if (updateError) {
+    throw updateError
+  }
+
+  if (!updated) {
+    const { data: current } = await supabase
       .from('subscriptions')
-      .select('*')
-      .eq('razorpay_order_id', orderId)
-      .single()
+      .select('status')
+      .eq('id', subscription.id)
+      .maybeSingle()
 
-    if (subscription) {
-      // Update existing subscription
-      const { error } = await supabase
-        .from('subscriptions')
-        .update({
-          status: 'active',
-          razorpay_payment_id: paymentId,
-          razorpay_signature: payment.signature || '',
-          activated_at: new Date().toISOString()
-        })
-        .eq('id', subscription.id)
-
-      if (error) {
-        console.error('Failed to update subscription:', error)
-      } else {
-        console.log(`Subscription ${subscription.id} activated`)
-      }
-    } else {
-      // Subscription might not exist yet (webhook before frontend callback)
-      // Create a pending subscription record
-      console.log(`No subscription found for order ${orderId}, will be created by frontend callback`)
+    if (current?.status !== 'active') {
+      throw new Error(`Could not activate subscription ${subscription.id}`)
     }
-  } catch (error) {
-    console.error('Error handling payment.captured:', error)
   }
 }
 
-/**
- * Handle payment.failed event
- * Notify user and mark subscription as failed
- */
-async function handlePaymentFailed(payload: RazorpayWebhookPayload['payload']) {
-  const payment = payload.payment.entity
-  const orderId = payment.order_id
-  const errorCode = payment.error_code
-  const errorDescription = payment.error_description
+async function handlePaymentFailed(
+  supabase: SupabaseClient,
+  payload: RazorpayWebhookPayload['payload']
+) {
+  const payment = payload.payment?.entity
+  if (!payment?.order_id) return
 
-  console.log(`Payment failed: ${payment.id} for order ${orderId}, error: ${errorCode} - ${errorDescription}`)
+  const { data: subscription, error: lookupError } = await supabase
+    .from('subscriptions')
+    .select('id, status')
+    .eq('razorpay_order_id', payment.order_id)
+    .maybeSingle()
 
-  try {
-    const { data: subscription } = await supabase
-      .from('subscriptions')
-      .select('*')
-      .eq('razorpay_order_id', orderId)
-      .single()
-
-    if (subscription) {
-      await supabase
-        .from('subscriptions')
-        .update({
-          status: 'failed',
-          failure_reason: errorDescription || errorCode || 'Payment failed'
-        })
-        .eq('id', subscription.id)
-
-      // TODO: Send notification to user (email/push)
-      console.log(`Subscription ${subscription.id} marked as failed`)
-    }
-  } catch (error) {
-    console.error('Error handling payment.failed:', error)
+  if (lookupError) {
+    throw lookupError
   }
-}
 
-/**
- * Handle order.paid event
- * Similar to payment.captured but for order-level
- */
-async function handleOrderPaid(payload: RazorpayWebhookPayload['payload']) {
-  const order = payload.payment.entity
-  const orderId = order.id
+  if (!subscription || subscription.status === 'active') return
 
-  console.log(`Order paid: ${orderId}`)
+  const reason =
+    payment.error_description || payment.error_code || 'Payment failed'
 
-  // This is handled similarly to payment.captured
-  await handlePaymentCaptured(payload)
-}
+  const { error: updateError } = await supabase
+    .from('subscriptions')
+    .update({ status: 'failed', failure_reason: reason })
+    .eq('id', subscription.id)
+    .neq('status', 'active')
 
-/**
- * Handle subscription.charged event
- * For recurring subscriptions (future feature)
- */
-async function handleSubscriptionCharged(payload: RazorpayWebhookPayload['payload']) {
-  const subscription = payload.subscription?.entity
-
-  if (subscription) {
-    console.log(`Subscription charged: ${subscription.id}, status: ${subscription.status}`)
-    // Handle recurring payment for subscription renewal
-  }
-}
-
-/**
- * Handle subscription.completed event
- * Subscription period ended
- */
-async function handleSubscriptionCompleted(payload: RazorpayWebhookPayload['payload']) {
-  const subscription = payload.subscription?.entity
-
-  if (subscription) {
-    console.log(`Subscription completed: ${subscription.id}`)
-    // Mark subscription as expired in our database
-    // await supabase.from('subscriptions').update({ status: 'expired' }).eq('razorpay_subscription_id', subscription.id)
+  if (updateError) {
+    throw updateError
   }
 }

@@ -19,9 +19,9 @@ import {
 } from '@/lib/qr'
 
 // Mock environment variables
-vi.stubEnv('RAZORPAY_KEY_ID', 'rzp_test_UAFwI32SSr4O26')
-vi.stubEnv('RAZORPAY_KEY_SECRET', 'I4GU2xq55Kj2N10idhuLzmKW')
-vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_UAFwI32SSr4O26')
+vi.stubEnv('RAZORPAY_KEY_ID', 'rzp_test_exampleonly')
+vi.stubEnv('RAZORPAY_KEY_SECRET', 'unit_test_only_not_a_real_key')
+vi.stubEnv('NEXT_PUBLIC_RAZORPAY_KEY_ID', 'rzp_test_exampleonly')
 vi.stubEnv('NODE_ENV', 'development')
 
 // Mock Razorpay at top level
@@ -184,7 +184,7 @@ describe('Razorpay Utilities', () => {
     it('should return true for valid signature', async () => {
       // Compute the expected signature using real crypto
       const crypto = await import('crypto')
-      const keySecret = process.env.RAZORPAY_KEY_SECRET || 'I4GU2xq55Kj2N10idhuLzmKW'
+      const keySecret = process.env.RAZORPAY_KEY_SECRET || 'unit_test_only_not_a_real_key'
       const expectedSignature = crypto.createHmac('sha256', keySecret)
         .update('order_123|pay_456')
         .digest('hex')
@@ -200,10 +200,29 @@ describe('Razorpay Utilities', () => {
   })
 
   describe('verifyWebhookSignature', () => {
-    it('should return true in development without webhook secret', () => {
+    it('verifies webhook signatures in every environment', async () => {
+      const crypto = await import('crypto')
+      const secret = 'webhook_test_secret'
+      vi.stubEnv('RAZORPAY_WEBHOOK_SECRET', secret)
+
+      const expected = crypto
+        .createHmac('sha256', secret)
+        .update('payload')
+        .digest('hex')
+
+      expect(verifyWebhookSignature('payload', expected)).toBe(true)
+      expect(verifyWebhookSignature('payload', 'bad-signature')).toBe(false)
+    })
+
+    it('refuses to skip verification when no webhook secret is configured', () => {
       vi.stubEnv('NODE_ENV', 'development')
-      const result = verifyWebhookSignature('payload', 'any_signature')
-      expect(result).toBe(true)
+      vi.stubEnv('RAZORPAY_WEBHOOK_SECRET', '')
+
+      expect(() => verifyWebhookSignature('payload', 'any_signature')).toThrow(
+        'RAZORPAY_WEBHOOK_SECRET'
+      )
+
+      vi.stubEnv('RAZORPAY_WEBHOOK_SECRET', 'unit_test_only_not_a_real_key')
     })
   })
 })

@@ -1,13 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import {
+  ApiError,
+  apiErrorResponse,
+  getServiceRoleClient,
+  requirePartnerKey,
+} from '@/lib/apiAuth'
 
-// Initialize Supabase client with service role for server-side operations
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
-
-type SubscriptionStatus = 'pending' | 'active' | 'picked_up' | 'delivered' | 'cancelled' | 'expired'
+type SubscriptionStatus =
+  | 'pending'
+  | 'active'
+  | 'picked_up'
+  | 'delivered'
+  | 'cancelled'
+  | 'expired'
 
 type UpdateSubscriptionData = {
   status: SubscriptionStatus
@@ -16,65 +21,74 @@ type UpdateSubscriptionData = {
   cancelled_at?: string
 }
 
+const VALID_STATUSES: SubscriptionStatus[] = [
+  'pending',
+  'active',
+  'picked_up',
+  'delivered',
+  'cancelled',
+  'expired',
+]
+
 /**
  * PATCH /api/subscriptions/[id]
- * Update subscription status (e.g., mark as picked up)
- * Body: { status: SubscriptionStatus }
+ * Delivery-partner-only status update. Requires the partner access key in
+ * production and always uses the service-role client, never the anon key.
  */
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    requirePartnerKey(request)
     const { id } = await params
-    const body = await request.json()
-    const { status } = body
+    const body = (await request.json().catch(() => null)) as { status?: unknown } | null
+    const status = body?.status
 
-    // Validate status
-    const validStatuses: string[] = ['pending', 'active', 'picked_up', 'delivered', 'cancelled', 'expired']
-    if (!status || !validStatuses.includes(status)) {
+    if (typeof status !== 'string' || !VALID_STATUSES.includes(status as SubscriptionStatus)) {
       return NextResponse.json(
-        { error: 'Invalid status. Must be one of: pending, active, picked_up, delivered, cancelled, expired' },
+        {
+          error:
+            'Invalid status. Must be one of: pending, active, picked_up, delivered, cancelled, expired',
+        },
         { status: 400 }
       )
     }
 
-    // Check if subscription exists
+    const supabase = getServiceRoleClient()
+
     const { data: existingSub, error: fetchError } = await supabase
       .from('subscriptions')
       .select('id, status, user_id')
       .eq('id', id)
-      .single()
+      .maybeSingle()
 
-    if (fetchError || !existingSub) {
-      return NextResponse.json(
-        { error: 'Subscription not found' },
-        { status: 404 }
-      )
+    if (fetchError) {
+      throw new ApiError(500, 'Could not load the subscription.')
     }
 
-    // Validate status transition
+    if (!existingSub) {
+      return NextResponse.json({ error: 'Subscription not found' }, { status: 404 })
+    }
+
     const validTransitions: Record<string, string[]> = {
       pending: ['active', 'cancelled'],
       active: ['picked_up', 'cancelled', 'expired'],
       picked_up: ['delivered'],
       delivered: [],
       cancelled: [],
-      expired: []
+      expired: [],
     }
 
-    const currentStatus = existingSub.status
-    if (!validTransitions[currentStatus]?.includes(status)) {
+    if (!validTransitions[existingSub.status]?.includes(status)) {
       return NextResponse.json(
-        { error: `Invalid status transition from ${currentStatus} to ${status}` },
+        { error: `Invalid status transition from ${existingSub.status} to ${status}` },
         { status: 400 }
       )
     }
 
-    // Update subscription status
-    const updateData: UpdateSubscriptionData = { status }
+    const updateData: UpdateSubscriptionData = { status: status as SubscriptionStatus }
 
-    // Add timestamp fields based on status
     if (status === 'picked_up') {
       updateData.picked_up_at = new Date().toISOString()
     } else if (status === 'delivered') {
@@ -90,71 +104,49 @@ export async function PATCH(
       .select()
       .single()
 
-    if (updateError) {
+    if (updateError || !updatedSub) {
       console.error('Subscription update error:', updateError)
-      return NextResponse.json(
-        { error: 'Failed to update subscription status' },
-        { status: 500 }
-      )
+      throw new ApiError(500, 'Failed to update subscription status.')
     }
 
     return NextResponse.json({
       success: true,
-      subscription: updatedSub
+      subscription: updatedSub,
     })
   } catch (error) {
-    console.error('PATCH /api/subscriptions/[id] error:', error)
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    )
+    return apiErrorResponse(error)
   }
 }
 
 /**
  * GET /api/subscriptions/[id]
- * Fetch subscription details
+ * Delivery-partner-only lookup used by the QR scanner.
  */
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    requirePartnerKey(request)
     const { id } = await params
+    const supabase = getServiceRoleClient()
 
     const { data: subscription, error } = await supabase
       .from('subscriptions')
-      .select(`
-        id,
-        user_id,
-        plan_type,
-        status,
-        qr_code,
-        start_date,
-        end_date,
-        razorpay_order_id,
-        razorpay_payment_id,
-        created_at,
-        picked_up_at,
-        delivered_at,
-        cancelled_at
-      `)
+      .select('*')
       .eq('id', id)
-      .single()
+      .maybeSingle()
 
-    if (error || !subscription) {
-      return NextResponse.json(
-        { error: 'Subscription not found' },
-        { status: 404 }
-      )
+    if (error) {
+      throw new ApiError(500, 'Could not load the subscription.')
+    }
+
+    if (!subscription) {
+      return NextResponse.json({ error: 'Subscription not found' }, { status: 404 })
     }
 
     return NextResponse.json({ subscription })
   } catch (error) {
-    console.error('GET /api/subscriptions/[id] error:', error)
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    )
+    return apiErrorResponse(error)
   }
 }

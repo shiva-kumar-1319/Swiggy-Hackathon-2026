@@ -6,6 +6,7 @@ import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import { ArrowRight, ChevronRight, Sparkles, Timer } from 'lucide-react'
+import { PlanPanel, localPlan } from '@/app/swiggy/DemoCheckout'
 import { BookingSheet } from '@/components/BookingSheet'
 import { CategoryTabs } from '@/components/CategoryTabs'
 import { EmptyState } from '@/components/EmptyState'
@@ -21,10 +22,10 @@ import {
 } from '@/lib/constants'
 import { DEMO_MENU_MEALS } from '@/lib/demoMenu'
 import { fetchTodayMeals } from '@/lib/meals'
-import { readOrders, subscribeOrders, withEffectiveStatus } from '@/lib/orderStore'
+import { withEffectiveStatus } from '@/lib/orderStatus'
+import { fetchOrdersApi, subscribeToUserOrders } from '@/lib/ordersClient'
 import type { Meal, MenuMeal } from '@/lib/types/meal'
 import type { MealCategory } from '@/lib/constants'
-import type { Order } from '@/lib/types/order'
 import { useIsAuthenticated, useProfileComplete, useUserStore } from '@/stores/userStore'
 import { cn } from '@/lib/utils'
 
@@ -64,15 +65,21 @@ export default function TodayPage() {
   const [category, setCategory] = useState<MealCategory['id']>('all')
   const [selectedMeal, setSelectedMeal] = useState<MenuMeal | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
-  const [activeOrder, setActiveOrder] = useState<Order | null>(null)
 
   const { data: meals = DEMO_MENU_MEALS } = useSWR('today-meals', fetchTodayMeals, {
     fallbackData: DEMO_MENU_MEALS,
     refreshInterval: 60000,
   })
 
+  const { data: orders, mutate: mutateOrders } = useSWR(
+    user?.id ? `orders:${user.id}` : null,
+    fetchOrdersApi,
+    { refreshInterval: 15000 }
+  )
+
   useEffect(() => {
     if (!mounted) return
+    if (localPlan && !isAuthenticated) return
     if (!isAuthenticated) {
       router.replace('/login')
       return
@@ -83,24 +90,19 @@ export default function TodayPage() {
   }, [mounted, isAuthenticated, profileComplete, router])
 
   useEffect(() => {
-    if (!mounted) return
+    if (!mounted || !user?.id) return
+    return subscribeToUserOrders(user.id, () => {
+      void mutateOrders()
+    })
+  }, [mounted, user?.id, mutateOrders])
 
-    const syncActiveOrder = () => {
-      const next = readOrders()
+  const activeOrder = useMemo(() => {
+    return (
+      (orders ?? [])
         .map((order) => withEffectiveStatus(order))
-        .find((order) => order.status !== 'picked_up')
-      setActiveOrder(next ?? null)
-    }
-
-    syncActiveOrder()
-    const unsubscribe = subscribeOrders(syncActiveOrder)
-    const interval = window.setInterval(syncActiveOrder, 20000)
-
-    return () => {
-      unsubscribe()
-      window.clearInterval(interval)
-    }
-  }, [mounted])
+        .find((order) => order.status !== 'picked_up') ?? null
+    )
+  }, [orders])
 
   const filteredMeals = useMemo(() => {
     return meals.filter((meal) => {
@@ -132,7 +134,7 @@ export default function TodayPage() {
     )
   }
 
-  if (!isAuthenticated || !profileComplete) {
+  if ((!isAuthenticated && !localPlan) || (isAuthenticated && !profileComplete)) {
     return null
   }
 
@@ -163,8 +165,16 @@ export default function TodayPage() {
         </Link>
       </section>
 
+      {localPlan && <PlanPanel close={()=>setSheetOpen(false)} view={sheetOpen && selectedMeal ? {
+        restaurant:selectedMeal.restaurant_name, kitchen:'campus:'+selectedMeal.restaurant_id,
+        dish:{ name:selectedMeal.name,price:selectedMeal.price,imageUrl:selectedMeal.image_url,offer:'campus:'+selectedMeal.id }
+      } : undefined} />}
       <div className="mt-4">
         <SearchBar value={searchTerm} onChange={setSearchTerm} />
+        <Link href="/swiggy" className="mt-3 flex items-center justify-between rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm font-semibold text-orange-900">
+          Compare nearby menus on Swiggy
+          <ArrowRight size={16} aria-hidden="true" />
+        </Link>
       </div>
 
       {activeOrder && activeStatusMeta && (
@@ -290,11 +300,11 @@ export default function TodayPage() {
         )}
       </section>
 
-      <BookingSheet
+      {!localPlan && <BookingSheet
         meal={selectedMeal}
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
-      />
+      />}
     </main>
   )
 }

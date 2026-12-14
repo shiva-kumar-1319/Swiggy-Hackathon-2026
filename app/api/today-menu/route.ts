@@ -1,5 +1,6 @@
 import { connection, NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { FastApiConfigError, fastApiFetch } from '@/lib/fastapi'
 import { normalizeDietaryPreference } from '@/lib/menuCatalog'
 import type { MenuMeal } from '@/lib/types/meal'
 
@@ -39,8 +40,8 @@ interface MealRow {
  * Fetch a menu whose database results are restricted to the student's diet.
  */
 export async function GET(request: NextRequest) {
+  await connection()
   try {
-    await connection()
     const userId = new URL(request.url).searchParams.get('user_id')
 
     if (!userId) {
@@ -142,30 +143,38 @@ export async function GET(request: NextRequest) {
     }
 
     let rankedIds: string[] = []
+    let aiAvailable = false
     try {
-      const response = await fetch(`${process.env.FASTAPI_URL || 'http://localhost:8000'}/personalize-menu`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          user_id: user.id,
-          dietary_pref: user.dietary_pref,
-          budget_range: user.budget_range,
-          cuisine_preferences: null,
-          excluded_ingredients: null,
-          top_k: 10
-        }),
-        signal: AbortSignal.timeout(5000)
-      })
+      const data = await fastApiFetch<{
+        recommended_meals?: Array<{ meal_id?: unknown }>
+      }>(
+        '/personalize-menu',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            user_id: user.id,
+            dietary_pref: user.dietary_pref,
+            budget_range: user.budget_range,
+            cuisine_preferences: null,
+            excluded_ingredients: null,
+            top_k: 10
+          })
+        },
+        5000
+      )
 
-      if (response.ok) {
-        const data = await response.json()
-        if (Array.isArray(data.recommended_meals)) {
-          rankedIds = Array.from(new Set(data.recommended_meals
-            .map((meal: { meal_id?: unknown }) => meal?.meal_id)
-            .filter((id: unknown): id is string => typeof id === 'string' && mealById.has(id))))
-        }
+      aiAvailable = true
+
+      if (Array.isArray(data.recommended_meals)) {
+        rankedIds = Array.from(new Set(data.recommended_meals
+          .map((meal) => meal?.meal_id)
+          .filter((id): id is string => typeof id === 'string' && mealById.has(id))))
       }
     } catch (error) {
+      if (error instanceof FastApiConfigError) {
+        return NextResponse.json({ error: error.message }, { status: 503 })
+      }
       console.warn('FastAPI personalization failed; using dietary-filtered database order:', error)
     }
 
@@ -190,7 +199,8 @@ export async function GET(request: NextRequest) {
       },
       meals,
       date: new Date().toISOString().slice(0, 10),
-      meal_count: meals.length
+      meal_count: meals.length,
+      ai_available: aiAvailable
     })
   } catch (error) {
     console.error('GET /api/today-menu error:', error)

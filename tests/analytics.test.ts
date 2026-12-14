@@ -1,4 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// Direct route calls in Vitest do not have Next's request context.
+vi.mock('next/server', async (load) => ({
+  ...await load<typeof import('next/server')>(), connection: async () => {},
+}))
 import {
   aggregateHostelDeliveries,
   buildAnalyticsPayload,
@@ -379,3 +384,5 @@ describe('GET /api/analytics', () => {
     expect(dbMock.calls).toHaveLength(0)
   })
 })
+
+vi.mock('@/lib/plan/auth', () => ({ operator: () => 'admin' }))

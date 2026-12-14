@@ -1,164 +1,165 @@
-# Swiggy MessMate — AI-Powered Hostel Mess Replacement System
+# MessMate · Campus meals with a monthly budget
 
-**Swiggy Food for Thought 2.0 — National Business Case Competition**
+[**Open the live demo**](https://swiggy-hackathon-2026.vercel.app) · [Swiggy phone sign-in](https://swiggy-hackathon-2026.vercel.app/login) · [Try a meal](https://swiggy-hackathon-2026.vercel.app/subscribe) · [Operations](https://swiggy-hackathon-2026.vercel.app/admin)
 
-## Overview
+**Swiggy Food for Thought 2.0 · Independent student prototype**
 
-MessMate replaces expensive, unhygienic hostel mess food with a ₹2,000-3,000/month subscription delivering fresh meals from verified campus restaurants via AI-optimized batch delivery.
+A hostel student has paid for dinner at the mess but expects to miss it after class. What can they get nearby, how much of their monthly food budget will remain, and what happens if plans change again?
 
-**Problem**: Students pay ₹8,200/month (mess ₹5,000 + outside food ₹3,200) for poor quality food
-**Solution**: ₹2,500/month subscription with hygiene transparency, AI forecasting, 70% delivery cost reduction
+MessMate lets the student compare meals, reserve credit and collect at a shared pickup point. A staff scan turns the reservation into a sale exactly once. The restaurant sees collected orders and can record costs and discarded food for that day.
 
-## Tech Stack (100% Free)
+> **Demo boundary** · Swiggy handles phone verification and read-only Food discovery. The monthly credit, order tracking, pickup settlement and reporting are simulations. No payment is collected and no Swiggy order is placed. The public demo uses one browser profile for every role.
 
-- **Frontend**: Next.js 15 + TypeScript + Tailwind CSS v4
-- **Backend**: Python FastAPI (separate `server/` folder)
-- **Database**: Supabase (PostgreSQL + Realtime + Auth)
-- **AI/ML**: TensorFlow LSTM + scikit-learn
-- **Queue**: Redis + BullMQ (Docker local)
-- **Maps**: Leaflet + OpenStreetMap
-- **Payments**: Razorpay Test Mode
-- **Deploy**: Vercel + Render + Supabase
+## Review the experience in two minutes
 
-## Project Structure
+| Step | What to try | What to check |
+| --- | --- | --- |
+| 1 · Discover | [Continue with Swiggy](https://swiggy-hackathon-2026.vercel.app/login) and complete phone verification on Swiggy, or [skip to campus examples](https://swiggy-hackathon-2026.vercel.app/subscribe) | Search by college, area, current location or saved address when connected. The example menu works without OAuth. |
+| 2 · Reserve | Select ₹2,499 and reserve one ₹100 Idli Vada Combo from the example menu | ₹2,499 balance, ₹100 held and ₹2,399 available. Check the meal count before booking. |
+| 3 · Track | Open [My orders](https://swiggy-hackathon-2026.vercel.app/orders), wait about 15 seconds and copy the pickup code | The QR appears only at the ready stage. Try cancellation on a separate reservation. |
+| 4 · Collect | In another tab of the **same browser**, open the [demo dashboard](https://swiggy-hackathon-2026.vercel.app/admin), then [Scan pickup](https://swiggy-hackathon-2026.vercel.app/partner/delivery). Paste the code and verify twice. | The first scan settles ₹100. The second warns staff against another handoff. Held credit returns to zero. |
+| 5 · Reconcile | Refresh the dashboard. Select the kitchen and record costs and waste for the pickup date. Switch between weekly and monthly views. | A collected order adds to sales. A cancelled order does not. Missing cost entries keep profit pending. |
 
+To inspect a single kitchen, generate its manager key in the admin demo and use it at [Restaurant sales](https://swiggy-hackathon-2026.vercel.app/partner/sales). A separate delivery key can only verify that kitchen’s pickups. Generating a replacement revokes the previous key. These demo roles share the current browser’s sample data.
+
+## Business case · 70%
+
+### 1. Campus insight
+
+The research question in Balapur, Hyderabad was how often hostel students pay twice for a meal occasion. A compulsory mess fee can remain payable even when a student buys dinner elsewhere. A cheaper alternative only helps if it reduces **total food spend** or gives students enough flexibility to justify the extra cost.
+
+The team collected hostel observations, student feedback and restaurant quotations. The design reflects two constraints from that work.
+
+| Constraint | Product decision | What a pilot must establish |
+| --- | --- | --- |
+| Students need predictable spend when schedules change | Show remaining credit and meals at the selected price. Release cancelled or expired holds. | Compare total weekly spend, including mess fees, against each student’s baseline. |
+| Kitchens quote different rates for recurring volumes and packaging | Allow kitchen-specific discounts, consolidated pickup and daily cost entry. | Obtain a written all-in quote per volume tier and a minimum committed headcount. |
+
+Raw responses, contact details and commercial quotes stay private. Hostel occupancy, survey participation and paying customers are different denominators. Campus examples are illustrative and do not imply a signed partnership.
+
+### 2. Student value and limits
+
+A ₹2,499 plan funds **24 meals at ₹100**, **29 at ₹85**, or **7 at ₹349**. To cover 30 meals without a top-up, the average all-in price must be at most **₹83.30**. This makes a volume agreement and pickup density central to the proposal. A prepaid balance alone cannot guarantee affordability.
+
+The prototype offers ₹1,999, ₹2,499 and ₹2,999 budgets for 30 days, with ₹250, ₹500 or ₹1,000 top-ups. Renewal carries unused credit forward. A top-up leaves the expiry date unchanged.
+
+### 3. Swiggy opportunity and unit economics
+
+The hypothesis is that a predictable campus pickup window can turn occasional restaurant discovery into repeat meal occasions. Measure incremental orders against existing Swiggy usage, accounting for orders that would have happened anyway.
+
+| Illustrative scenario | Calculation | Result |
+| --- | --- | ---: |
+| Collected meal sales | 100 single-meal pickups × ₹100 | ₹10,000 |
+| Platform fee | 10% of collected sales | ₹1,000 |
+| Kitchen payout | Sales less fee | ₹9,000 |
+| Estimated kitchen profit | Payout less ₹7,000 operating cost and ₹300 waste loss | ₹1,700 |
+| Platform contribution | Fees less 100 × ₹8 pickup cost | ₹200 |
+
+These are **model inputs**, not Swiggy commercial terms or observed pilot results. At the assumed fee and pickup cost, platform contribution reaches zero at ₹80 per single-meal order before overhead. At ₹83.30 it is only ₹0.33. Support costs, refunds, incentives, taxes and payment costs could eliminate that margin. Test delivery cost per successful handoff first.
+
+### 4. Proposed pilot and decision gates
+
+| Phase | Execution | Evidence required to expand |
+| --- | --- | --- |
+| Baseline · 7 days | Recruit consenting students at two hostels, record skipped meals, outside spend and pickup preferences. Validate a kitchen and one permitted drop point. | Comparable baseline, headcount commitment, packaging and delivery quote, food safety checks |
+| Trial · 14 days | Start with one dinner window and one kitchen. Measure orders prepared, handed over, cancelled and left over. | Proposed gates of ≥90% on-time pickups, ≤5% no-shows, zero duplicate debits, lower median student spend and positive contribution after direct costs |
+| Repeat · 30 days | Track renewal and compare with a similar hostel. Introduce another kitchen only after the first route is viable. | Repeat rate, incremental transactions, complaint rate, kitchen margin and weighed waste per collected meal |
+
+For a planning scenario of 50 successful pickups per day over 14 days, ₹8 per pickup implies ₹5,600 in direct fulfillment expense. Budget staffing, onboarding, packaging and contingency separately before launch. The trial also needs a kitchen cutoff and a cancellation policy that compensates prepared meals fairly.
+
+## Prototype and engineering · 30%
+
+### Architecture
+
+```mermaid
+flowchart TB
+  Student["Student · phone sign-in / campus menu"]
+  Staff["Delivery · QR scanner"]
+  Partner["Restaurant · costs and availability"]
+  Admin["Admin · sales and exceptions"]
+  Student --> Web["Next.js App Router · React + TypeScript"]
+  Staff --> Web
+  Partner --> Web
+  Admin --> Web
+  Web --> Food["/api/swiggy · OAuth PKCE"]
+  Food --> MCP["Swiggy Food MCP · discovery only"]
+  Web --> Plan["/api/swiggy/plan · reserve / cancel / collect"]
+  Web --> Ops["/api/operations · scoped reports"]
+  Plan --> Rules["Reservation ledger · integer paise"]
+  Ops --> Rules
+  Rules --> Local["Local · SQLite on disk"]
+  Rules --> Preview["Vercel · isolated in-memory SQLite per request"]
+  Preview <--> Browser["Demo snapshot in this browser · Web Locks"]
+  Web -. optional email profile .-> Supabase["Supabase Auth + Postgres"]
+  Web -. optional forecasting .-> AI["FastAPI · separate Python service"]
 ```
-messmate/
-├── app/                    # Next.js App Router pages
-│   ├── page.tsx           # Landing page
-│   ├── login/             # Email + password login/signup
-│   ├── onboarding/        # User profile setup
-│   ├── subscribe/         # Subscription plans
-│   ├── today/             # Today's AI menu + QR
-│   ├── partner/           # Restaurant & delivery dashboards
-│   ├── admin/             # Admin analytics
-│   └── api/               # API routes
-├── components/            # React components
-├── lib/                   # Utilities & Supabase client
-│   ├── supabase.ts       # Supabase client + types
-│   ├── schema.sql        # Database schema
-│   └── seed.sql          # Seed data
-├── stores/               # Zustand stores
-├── server/               # Python FastAPI backend
-│   ├── main.py
-│   ├── ai_engine.py      # LSTM + sklearn models
-│   └── requirements.txt
-├── tests/                # Vitest + Playwright tests
-└── docker-compose.yml    # Local Redis
+
+### Order lifecycle
+
+```text
+                         ┌── Cancelled ──► release hold
+                         │
+Available ── reserve ──► Held ──► Preparing ──► In transit ──► Ready
+                         │                                      │
+                         └── Expired ────► release hold         │ first valid scan
+                                                                ▼
+                                                Collected ──► record sale
+                                                     │
+                                                     └── repeat scan ──► no debit
 ```
 
-## Day 1: Database Setup
+| Engineering choice | Implementation |
+| --- | --- |
+| OAuth boundary | [Swiggy route](app/api/swiggy/route.ts) uses state and PKCE. Swiggy collects the OTP. The browser never receives an MCP bearer token in JavaScript. Swiggy permission is separate from an optional Supabase email profile. |
+| Narrow tool access | [Food adapter](lib/swiggy/food.ts) allows `get_addresses`, `search_restaurants`, `get_restaurant_menu` and `search_menu`. No arbitrary tool execution or checkout call. |
+| Booking consistency | [Ledger](lib/plan/store.ts) uses SQLite transactions, request identifiers and integer paise. Holds expire after 30 minutes. Kitchen closure blocks new reservations. Existing reservations keep their price. |
+| Time and attribution | [Reports](lib/plan/report.ts) use IST, Monday-start weeks and calendar months. Deposits are separate from sales. Bookings count on creation, revenue on collection. Waste is entered by weight and cost. |
+| Deployment boundary | [Preview transport](lib/plan/client.ts) serializes tabs with Web Locks. [Preview storage](lib/plan/preview.ts) restores bounded rows into a fresh in-memory database. No real student, staff or payment privileges derive from that snapshot. |
 
-### 1. Create Supabase Project
+**Why two storage modes?** Local development uses a private SQLite file and staff login. The public demo has no shared server disk. Its browser snapshot is editable and can be cleared or replayed. The demo demonstrates the workflow within one browser and cannot enforce financial settlement or pickup across devices. A live pilot needs a shared transactional database, verified identities, server-side permissions, immutable ledger entries and reconciliation.
 
-1. Go to [supabase.com](https://supabase.com) → New Project
-2. Save **Project URL** and **anon public key**
-3. Go to SQL Editor → Run `lib/schema.sql`
-4. Run `lib/seed.sql` for sample data
+### Run locally
 
-For an existing project, run `lib/migrations/2026-12-12-meal-catalog.sql` first, then rerun `lib/seed.sql`. Today's Menu now uses the student's exact dietary category and supports searching dish names, restaurant names, and locations. The demo catalog has 8 vegetarian, 6 vegan, and 6 non-vegetarian meals with local illustrative photos, prices, sample ratings, and estimated delivery times.
+Use Node.js 24, npm and a Supabase project. From the repository root:
 
-The sample restaurant locations refer to the IIIT Delhi campus and the ratings/ETAs are illustrative demo values, not verified live listings. Local image sources and license information are recorded in `public/images/meals/sources.txt`.
-
-### 2. Configure Environment
-
-```bash
-cp .env.example .env.local
-# Edit .env.local with your Supabase credentials
+```sh
+npm ci
+npm run dev -- --hostname localhost --port 3000
 ```
 
-### 3. Run Tests
+Create `.env.local` **before starting the server** with your own public Supabase settings and the exact local app URL.
 
-```bash
-npm test
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_PUBLIC_ANON_KEY
+NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
-Tests verify:
-- All 6 tables exist
-- 3 restaurants seeded
-- 20 meals seeded across 3 restaurants and 3 dietary categories
-- Hygiene scores 4.0-5.0
-- RLS policies declared
-- Indexes created
+Open [localhost](http://localhost:3000/login). Swiggy OAuth uses `http://localhost:3000/api/swiggy` locally and `https://swiggy-hackathon-2026.vercel.app/api/swiggy` for the official site. A fork needs its own authorized redirect URI. See the [Swiggy developer quickstart](https://mcp.swiggy.com/builders/docs/start/developer/). Registration alone does not guarantee production access.
 
-## Database Schema
+<details>
+<summary>Local staff setup, optional services and deployment</summary>
 
-| Table | Purpose |
-|-------|---------|
-| `users` | Student profiles (email, optional phone, hostel_block, dietary_pref) |
-| `restaurants` | Campus partners (FSSAI license, hygiene_score) |
-| `meals` | Menu items (price, nutrition, capacity, hygiene) |
-| `subscriptions` | Student plans (pro/premium, QR code, status) |
-| `meal_ratings` | Student feedback (1-5 stars) |
-| `delivery_batches` | Batch delivery groups (hostel_block, time_slot) |
+- Create an ignored `.messmate/admin.json` for local staff access. Store `name`, a cryptographically random `salt` string and `hash` as hex from Node’s `scryptSync(password, salt, 32)`. Never publish this file or the local SQLite database.
+- For Supabase profiles, review [schema](lib/schema.sql) and [migrations](lib/migrations) before applying them to an existing project. The email fallback uses Supabase Auth.
+- For forecasting, install [Python dependencies](server/requirements.txt) in a virtual environment. From `server/`, run `python -m uvicorn main:app --host 127.0.0.1 --port 8000`. Set `FASTAPI_URL` to a deployed HTTPS service on Vercel. The model uses synthetic inputs for demonstration. Check `/api/ai/health` separately.
+- Vercel builds from the repository root. The official domain is pinned in [hosted settings](lib/swiggy/hosted.ts). The Vercel build enables isolated demo mode. Host aliases and preview URLs are excluded from the OAuth allowlist.
+- The separate Supabase order and Razorpay integrations require server-side credentials and webhook verification. They are outside the demo checkout. Do not use live payment keys for this walkthrough.
 
-## RLS Policies
+</details>
 
-- Users: Read/update own data only
-- Subscriptions: Users manage own subscriptions
-- Meals: Public read (menu visibility)
-- Meal Ratings: Public read, users write own
-- Delivery Batches: Students read own hostel_block
-- Restaurants: Public read
+### Verification
 
-## Development
-
-```bash
-# Install deps
-npm install
-
-# Dev server
-npm run dev
-
-# Run tests
-npm test
-
-# Lint
-npm run lint
-
-# Type check
+```sh
+npm test -- --exclude tests/schema.test.ts
 npx tsc --noEmit
+npm run build
+npx playwright install chromium
+npm run test:e2e -- --reporter=list
 ```
 
-Sign-up and login use Supabase email + password (`signUp` and `signInWithPassword`). No OTP or magic-link sign-in is used.
+The offline suite covers malformed input, expired prices, insufficient funds, wrong-kitchen scans, double redemption, cost attribution and hosted session recovery. [Hosted flow test](tests/hosted.test.ts) uses a mocked OAuth exchange. [Browser tests](tests/swiggy.e2e.ts) exercise desktop and mobile discovery and pickup. The separate schema suite requires a configured Supabase database.
 
-For an existing Supabase database, run `lib/migrations/2026-12-12-email-auth.sql` in the SQL Editor. It makes `users.phone` nullable, adds the `users.email` column, and adds a unique index on email.
+---
 
-Supabase Auth setup for immediate signup login:
-
-1. Go to **Authentication → Sign In / Providers → Email**.
-2. Turn **off** "Confirm email" (so `signUp` returns a session immediately).
-3. Keep the Email provider enabled; the app enforces an 8-character minimum.
-
-If "Confirm email" stays enabled, signup shows an explicit error and the user must confirm the email before logging in. The Supabase anon key is used in the browser; the service-role key is never exposed to client code.
-
-Development plan checkout uses Razorpay test mode and simulates subscription persistence locally; it does not charge a real payment method or write subscriptions to Supabase. Run `lib/migrations/2026-12-12-gym-plan.sql` on an existing Supabase project to enable the Gym plan.
-
-## Competition Deliverables
-
-### Business Case (70%)
-- Campus Insight: IIIT Delhi hospitalization incident, 82% fell sick
-- Solution: Subscription replacing mess entirely
-- User Journey: Subscribe → AI Menu → QR Pickup → Rate
-- Business Impact: ₹2.4Cr ARR at 10K students
-- Execution: Swiggy's 7L students, 4800 campuses, Dineout network
-
-### Prototype (30%)
-- Problem-Solution Fit: Mess replacement, not food delivery
-- Core Journey: Subscribe → Today's Menu → Batch Delivery → Hygiene QR
-- Swiggy MCP: Student Rewards verify, Campus Streaks locations, Instamart logistics
-- Feasibility: 100% free stack, batch delivery 70% cost reduction
-
-## Video Demo Flow (3 min)
-
-1. **0:00-0:20** — Mess food horror story (hospitalization)
-2. **0:20-0:40** — Subscribe to MessMate Pro (₹2,499/mo)
-3. **0:40-1:00** — AI shows tomorrow's personalized menu
-4. **1:00-1:30** — Batch delivery: partner navigates, scans QR at hostel
-5. **1:30-1:50** — Student rates meal, sees FSSAI hygiene score
-6. **1:50-2:10** — Admin dashboard: revenue, waste saved, hygiene trends
-7. **2:10-2:30** — Tagline: "Swiggy doesn't deliver food. Swiggy replaces the mess."
-
-## License
-
-MIT — Built for Swiggy Food for Thought 2.0
+Independent case-study prototype. All third-party names belong to their respective owners.

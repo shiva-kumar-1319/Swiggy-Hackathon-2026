@@ -268,6 +268,10 @@ export async function signOut(): Promise<{ success: boolean; error?: string }> {
   if (typeof window !== 'undefined') {
     // Clear legacy mock sessions from earlier phone-auth builds.
     localStorage.removeItem('messmate_session')
+    await fetch('/api/swiggy', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'disconnect' }), signal: AbortSignal.timeout(2500),
+    }).catch(() => {})
   }
 
   const { error } = await supabase.auth.signOut()

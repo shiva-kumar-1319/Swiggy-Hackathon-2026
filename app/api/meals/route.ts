@@ -14,8 +14,8 @@ const supabase = createClient(
  * Query params: restaurant_id, cuisine_type, min_price, max_price, available_only, limit, offset
  */
 export async function GET(request: NextRequest) {
+  await connection()
   try {
-    await connection()
     const { searchParams } = new URL(request.url)
     
     // Validate query parameters

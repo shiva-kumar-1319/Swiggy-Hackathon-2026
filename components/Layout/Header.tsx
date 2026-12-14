@@ -8,7 +8,7 @@ import { CAMPUS_NAME } from '@/lib/constants'
 import { useUserStore } from '@/stores/userStore'
 
 const hiddenPrefixes = ['/login', '/onboarding', '/admin', '/partner', '/api', '/order']
-const hiddenExact = ['/']
+const hiddenExact = ['/', '/swiggy']
 
 const emptySubscribe = () => () => {}
 

@@ -1,11 +1,15 @@
 'use client'
 
+import { PlanPanel, localPlan } from '@/app/swiggy/DemoCheckout'
+import NextLink from 'next/link'
+
 import { useState, useEffect, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { QRCodeSVG } from 'qrcode.react'
 import { Check, CheckCircle2, ChevronDown, X } from 'lucide-react'
 import { useUserStore, useIsAuthenticated, useProfileComplete } from '@/stores/userStore'
+import { supabase } from '@/lib/supabase'
 import { SUBSCRIPTION_PLANS, type PlanType, type SubscriptionPlan, getCheckoutOptions } from '@/lib/razorpay'
 import { createSubscriptionQRCode } from '@/lib/qr'
 import { saveDevelopmentSubscription } from '@/lib/devCheckout'
@@ -60,6 +64,15 @@ const FAQS = [
 const emptySubscribe = () => () => {}
 
 export default function SubscribePage() {
+  if (!localPlan) return <OriginalPage />
+  return <main className="mx-auto max-w-3xl px-4 py-8">
+    <h1 className="text-2xl font-extrabold">Choose your plan</h1>
+    <PlanPanel examples />
+    <div className="flex gap-6 text-sm font-bold text-orange-800"><NextLink href="/admin">Admin dashboard</NextLink><NextLink href="/swiggy">Swiggy menus →</NextLink></div>
+  </main>
+}
+
+function OriginalPage() {
   const router = useRouter()
   const isAuthenticated = useIsAuthenticated()
   const profileComplete = useProfileComplete()
@@ -97,6 +110,18 @@ export default function SubscribePage() {
   }, [mounted, isAuthenticated, profileComplete, router])
 
   const plans = Object.values(SUBSCRIPTION_PLANS) as SubscriptionPlan[]
+  const isTestMode = process.env.NODE_ENV !== 'production'
+
+  const getAuthHeaders = async (): Promise<Record<string, string>> => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    const { data } = await supabase.auth.getSession()
+
+    if (data.session?.access_token) {
+      headers.Authorization = `Bearer ${data.session.access_token}`
+    }
+
+    return headers
+  }
 
   const handleSubscribe = async (planId: PlanType) => {
     if (!razorpayLoaded) {
@@ -111,7 +136,7 @@ export default function SubscribePage() {
       // Create Razorpay order
       const response = await fetch('/api/subscribe', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAuthHeaders(),
         body: JSON.stringify({
           plan_type: planId,
           user_id: user!.id,
@@ -125,14 +150,18 @@ export default function SubscribePage() {
         throw new Error(data.error || 'Failed to create order')
       }
 
+      if (!data.key_id) {
+        throw new Error('Razorpay public key is not configured on the server')
+      }
+
       // Open Razorpay checkout
       const options = getCheckoutOptions(
         data.order_id,
         data.amount,
         data.plan.name,
-        data.user.name,
-        data.user.email || `${data.user.id}@messmate.app`,
-        data.user.phone || '',
+        data.user.name || user!.name || '',
+        data.user.email || user!.email || `${data.user.id}@messmate.app`,
+        data.user.phone || user!.phone || '',
         async (paymentResponse) => {
           // Payment successful - verify and create subscription
           await handlePaymentSuccess(planId, data.order_id, paymentResponse)
@@ -145,7 +174,11 @@ export default function SubscribePage() {
         }
       )
 
-      const rzp = new window.Razorpay(options)
+      const rzp = new window.Razorpay({
+        ...options,
+        key: data.key_id,
+        key_id: data.key_id
+      })
       rzp.open()
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Something went wrong'
@@ -163,7 +196,7 @@ export default function SubscribePage() {
     try {
       const response = await fetch('/api/subscribe', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getAuthHeaders(),
         body: JSON.stringify({
           razorpay_order_id: orderId,
           razorpay_payment_id: paymentResponse.razorpay_payment_id,
@@ -199,7 +232,11 @@ export default function SubscribePage() {
       }
       setQrCode(qrCodeString)
       setShowSuccess(true)
-      toast.success('Subscription activated')
+      toast.success(
+        data.payment?.simulated
+          ? 'Test subscription activated (no real charge)'
+          : 'Subscription activated'
+      )
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Payment verification failed'
       setError(message)
@@ -223,9 +260,15 @@ export default function SubscribePage() {
           <p className="text-[11px] font-bold uppercase tracking-wider text-swiggy">MessMate plans</p>
           <h1 className="mt-1 text-[22px] font-extrabold leading-tight text-text">Choose your plan</h1>
           <p className="mt-1 text-[12.5px] leading-relaxed text-text-secondary">
-            Hygiene transparency · AI meal planning · Batch delivery savings
+            Hygiene transparency A� AI meal planning A� Batch delivery savings
           </p>
         </header>
+
+        {isTestMode && (
+          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] font-semibold text-amber-800">
+            Test mode: checkout uses Razorpay test keys and no real money is charged.
+          </div>
+        )}
 
         {error && (
           <div

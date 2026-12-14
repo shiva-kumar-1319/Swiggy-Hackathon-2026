@@ -112,50 +112,22 @@ test('student signs up, onboards, subscribes and books a meal', async ({ page })
     await fulfillJson(route, mockMeals)
   })
 
-  await page.route('**/api/subscribe', async (route) => {
-    if (route.request().method() === 'PUT') {
-      await fulfillJson(route, {
-        success: true,
-        subscription: {
-          id: 'sub_e2e',
-          user_id: 'user_e2e',
-          plan_type: 'pro',
-          status: 'active',
-          start_date: '2026-12-01T00:00:00.000Z',
-          end_date: '2026-12-31T00:00:00.000Z'
-        }
-      })
-      return
-    }
-    await fulfillJson(route, {
-      order_id: 'order_e2e',
-      amount: 249900,
-      plan: { name: 'Pro' },
-      user: { id: 'user_e2e', name: 'Esha Student', email: 'esha@example.com', phone: null }
-    })
-  })
-
-  await page.route('https://checkout.razorpay.com/v1/checkout.js', async (route) => {
-    await route.fulfill({
-      contentType: 'application/javascript',
-      body: `
-        window.Razorpay = function (options) {
-          this.open = function () {
-            setTimeout(function () {
-              options.handler({
-                razorpay_order_id: 'order_e2e',
-                razorpay_payment_id: 'pay_e2e',
-                razorpay_signature: 'sig_e2e'
-              })
-            }, 50)
-          }
-          this.close = function () {}
-        }
-      `
+  let active = false
+  await page.route('**/api/swiggy/plan',async route=>{
+    const body=route.request().postDataJSON()
+    if(body.action==='subscribe') {expect(body.amount).toBe(2499);active=true}
+    const booked=body.action==='book'
+    if(booked) expect(body.offer).toMatch(/^campus:/)
+    await fulfillJson(route,{
+      wallet:{active,available:active?2499:0,balance:active?2499:0,held:0,until:active?Date.now()+86400000:0},
+      orders:booked?[{id:'MM-TEST',meal:mockMeals[0].name,quantity:1,total:180,step:0,status:'Reserved',expires:Date.now()+1800000,createdAt:Date.now()}]:[],
+      id:booked?'MM-TEST':undefined
     })
   })
 
   await gotoHydrated(page, '/login?mode=signup')
+  await expect(page.getByRole('heading',{name:'Log in with your phone'})).toBeVisible()
+  await page.getByRole('link',{name:'Use email instead'}).click()
   await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible()
   await page.locator('#email').fill('esha@example.com')
   await page.locator('#password').fill('correct-horse-9')
@@ -177,12 +149,9 @@ test('student signs up, onboards, subscribes and books a meal', async ({ page })
 
   await gotoHydrated(page, '/subscribe')
   await expect(page.getByRole('heading', { name: 'Choose your plan' })).toBeVisible()
-  await page.waitForFunction(() => 'Razorpay' in window)
-  await page.getByRole('button', { name: 'Get Pro plan' }).click()
-  await expect(page.getByRole('heading', { name: 'Subscription activated!' })).toBeVisible()
-  await page.getByRole('button', { name: 'Go to dashboard' }).click()
-  await page.waitForURL('**/dashboard')
-
+  await page.getByRole('button',{name:'Choose plan'}).click()
+  await page.getByRole('button',{name:'₹2,499'}).click()
+  await expect(page.getByText('₹2,499 available')).toBeVisible()
   await gotoHydrated(page, '/today')
   await expect(page.getByRole('heading', { name: 'Recommended for You' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Paneer Butter Masala with Jeera Rice' }).first()).toBeVisible()
@@ -192,15 +161,12 @@ test('student signs up, onboards, subscribes and books a meal', async ({ page })
   await page.getByRole('button', { name: 'Clear filters' }).click()
 
   await page.getByRole('button', { name: 'Book' }).first().click()
-  await expect(page.getByText('Choose your slot')).toBeVisible()
-  await page.getByRole('button', { name: /Confirm Booking/ }).click()
-  await expect(page.getByText('Order Confirmed!')).toBeVisible()
-  await page.getByRole('button', { name: 'View Order QR' }).click()
-  await page.waitForURL(/\/order\//)
-  await expect(page.getByText('Order status')).toBeVisible()
+  await expect(page.getByText('Review booking')).toBeVisible()
+  await page.getByRole('button',{name:/Reserve meal/}).click()
+  await expect(page.getByRole('heading',{name:'Track order'})).toBeVisible()
 })
 
-test('delivery partner marks a batch delivered and admin sees analytics', async ({ page }) => {
+test('delivery partner marks a batch delivered and admin analytics require sign-in', async ({ page }) => {
   await page.route('**/api/subscriptions/sub_delivery', async (route) => {
     if (route.request().method() === 'PATCH') {
       const body = route.request().postDataJSON() as { status: string }
@@ -230,34 +196,6 @@ test('delivery partner marks a batch delivered and admin sees analytics', async 
     })
   })
 
-  await page.route('**/api/analytics', async (route) => {
-    await fulfillJson(route, {
-      kpis: {
-        total_active_subscriptions: 128,
-        revenue_today: 2499,
-        meals_delivered_today: 64,
-        waste_saved_kg: 12.5
-      },
-      revenue_last_7_days: [
-        { date: '2026-12-04', label: 'Fri', revenue: 1200 },
-        { date: '2026-12-05', label: 'Sat', revenue: 1800 }
-      ],
-      hostel_deliveries: [{ hostel_block: 'Block A', meals: 32 }],
-      hygiene_trends: [
-        {
-          restaurant_id: 'rest_1',
-          restaurant_name: 'Green Leaf Kitchen',
-          official_score: 4.6,
-          meal_average: 4.5,
-          meal_count: 8,
-          score: 4.55,
-          trend: -0.05
-        }
-      ],
-      generated_at: '2026-12-10T12:00:00.000Z'
-    })
-  })
-
   await gotoHydrated(page, '/partner/delivery')
   await page.getByTestId('qr-manual-input').fill('sub_delivery')
   await page.getByRole('button', { name: 'Verify QR' }).click()
@@ -266,7 +204,6 @@ test('delivery partner marks a batch delivered and admin sees analytics', async 
   await expect(page.getByRole('button', { name: 'Already delivered' })).toBeVisible()
 
   await gotoHydrated(page, '/admin')
-  await expect(page.getByText('Active subscriptions')).toBeVisible()
-  await expect(page.getByText('Revenue today')).toBeVisible()
-  await expect(page.getByText('₹2,499', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Admin sign in'})).toBeVisible()
+  await expect(page.getByText('Meal sales')).toHaveCount(0)
 })

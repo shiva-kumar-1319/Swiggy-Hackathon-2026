@@ -1,5 +1,7 @@
 'use client'
 
+import NextLink from 'next/link'
+
 import { useState, useEffect, useCallback } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -270,6 +272,7 @@ export default function PartnerDashboard() {
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center gap-4">
               <h1 className="text-2xl font-bold text-gray-900">MessMate Partner Dashboard</h1>
+              <NextLink className="font-bold text-orange-800" href="/partner/sales">Sales &amp; food waste →</NextLink>
               <span className="px-3 py-1 bg-primary-soft text-primary-hover text-sm font-medium rounded-full">
                 Restaurant View
               </span>

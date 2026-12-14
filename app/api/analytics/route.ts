@@ -1,3 +1,4 @@
+import { operator } from '@/lib/plan/auth'
 import { connection, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
@@ -301,8 +302,10 @@ function parseAsOf(value: string | null): Date | null {
  * Return KPI cards, revenue trend, hostel distribution and hygiene trends.
  */
 export async function GET(request: Request) {
+  await connection()
+  try { if (operator(request) !== 'admin') throw new Error() }
+  catch { return NextResponse.json({ error: 'Admin sign-in required.' }, { status: 401 }) }
   try {
-    await connection()
     const { searchParams } = new URL(request.url)
     const now = parseAsOf(searchParams.get('as_of'))
 

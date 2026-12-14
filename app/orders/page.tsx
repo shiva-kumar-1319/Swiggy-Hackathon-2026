@@ -1,22 +1,26 @@
 'use client'
 
+import { PlanPanel, localPlan } from '@/app/swiggy/DemoCheckout'
+import NextLink from 'next/link'
+
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import useSWR from 'swr'
 import { ChevronRight, Clock, MapPin, ReceiptText } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
 import { LoadingSkeleton } from '@/components/LoadingSkeleton'
 import { Button } from '@/components/ui/Button'
 import {
   BLUR_DATA_URL,
-  DEMO_ORDERS,
   ORDER_STATUS_META,
   formatRupees,
 } from '@/lib/constants'
-import { readOrders, subscribeOrders, withEffectiveStatus } from '@/lib/orderStore'
+import { withEffectiveStatus } from '@/lib/orderStatus'
+import { fetchOrdersApi, subscribeToUserOrders } from '@/lib/ordersClient'
 import type { Order } from '@/lib/types/order'
-import { useIsAuthenticated } from '@/stores/userStore'
+import { useIsAuthenticated, useUserStore } from '@/stores/userStore'
 import { cn } from '@/lib/utils'
 
 const emptySubscribe = () => () => {}
@@ -24,12 +28,27 @@ const emptySubscribe = () => () => {}
 type OrderTab = 'active' | 'past'
 
 export default function OrdersPage() {
+  if (!localPlan) return <OriginalPage />
+  return <main className="mx-auto max-w-3xl px-4 py-8">
+    <h1 className="text-2xl font-extrabold">My Orders</h1>
+    <PlanPanel history />
+    <div className="flex gap-6 text-sm font-bold text-orange-800"><NextLink href="/today">Campus meals</NextLink><NextLink href="/swiggy">Swiggy menus →</NextLink></div>
+  </main>
+}
+
+function OriginalPage() {
   const router = useRouter()
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
   const isAuthenticated = useIsAuthenticated()
+  const user = useUserStore((state) => state.user)
 
-  const [localOrders, setLocalOrders] = useState<Order[]>([])
   const [tab, setTab] = useState<OrderTab>('active')
+
+  const { data, error, isLoading, mutate } = useSWR(
+    user?.id ? `orders:${user.id}` : null,
+    fetchOrdersApi,
+    { refreshInterval: 15000 }
+  )
 
   useEffect(() => {
     if (!mounted) return
@@ -39,35 +58,25 @@ export default function OrdersPage() {
   }, [mounted, isAuthenticated, router])
 
   useEffect(() => {
-    if (!mounted) return
-
-    const sync = () => {
-      setLocalOrders(readOrders().map((order) => withEffectiveStatus(order)))
-    }
-
-    sync()
-    const unsubscribe = subscribeOrders(sync)
-    const interval = window.setInterval(sync, 20000)
-
-    return () => {
-      unsubscribe()
-      window.clearInterval(interval)
-    }
-  }, [mounted])
+    if (!mounted || !user?.id) return
+    return subscribeToUserOrders(user.id, () => {
+      void mutate()
+    })
+  }, [mounted, user?.id, mutate])
 
   const orders = useMemo(() => {
-    const localIds = new Set(localOrders.map((order) => order.id))
-    const samples = DEMO_ORDERS.filter((order) => !localIds.has(order.id))
-    return [...localOrders, ...samples].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    )
-  }, [localOrders])
+    return (data ?? [])
+      .map((order) => withEffectiveStatus(order))
+      .sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      )
+  }, [data])
 
   const activeOrders = orders.filter((order) => order.status !== 'picked_up')
   const pastOrders = orders.filter((order) => order.status === 'picked_up')
   const visibleOrders = tab === 'active' ? activeOrders : pastOrders
 
-  if (!mounted) {
+  if (!mounted || (isLoading && !data)) {
     return (
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
         <LoadingSkeleton variant="list" />
@@ -124,10 +133,20 @@ export default function OrdersPage() {
         ))}
       </div>
 
-      {localOrders.length === 0 && orders.length > 0 && (
-        <p className="mt-3 rounded-lg bg-primary-soft/60 px-3 py-2 text-[11px] text-swiggy-dark">
-          Showing sample campus orders. Book a meal to see your live pickup QR here.
-        </p>
+      {error && (
+        <div
+          role="alert"
+          className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-[12px] text-red-600"
+        >
+          <span>{error instanceof Error ? error.message : 'Could not load your orders.'}</span>
+          <button
+            type="button"
+            onClick={() => void mutate()}
+            className="shrink-0 font-bold underline"
+          >
+            Retry
+          </button>
+        </div>
       )}
 
       <div className="mt-4 space-y-3">

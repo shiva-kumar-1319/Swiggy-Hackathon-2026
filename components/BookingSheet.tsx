@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
@@ -14,7 +14,7 @@ import {
   formatRupees,
   resolvePickupLocation,
 } from '@/lib/constants'
-import { createOrder } from '@/lib/orderStore'
+import { createOrderApi } from '@/lib/ordersClient'
 import type { Meal } from '@/lib/types/meal'
 import type { MealSlotId, Order } from '@/lib/types/order'
 import { useUserStore } from '@/stores/userStore'
@@ -38,6 +38,9 @@ function BookingSheetDialog({ meal, onClose }: { meal: Meal; onClose: () => void
   const [quantity, setQuantity] = useState(1)
   const [slot, setSlot] = useState<MealSlotId>('lunch')
   const [placedOrder, setPlacedOrder] = useState<Order | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const idempotencyKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow
@@ -63,28 +66,37 @@ function BookingSheetDialog({ meal, onClose }: { meal: Meal; onClose: () => void
   const total = meal.price * quantity
   const pickupLocation = resolvePickupLocation(user?.hostel_block)
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!user) {
       toast.error('Please sign in to book a meal')
       return
     }
+    if (isSubmitting) return
 
-    const order = createOrder({
-      mealId: meal.id,
-      mealName: meal.name,
-      imageUrl: meal.image_url || FALLBACK_MEAL_IMAGE,
-      dietaryPref: meal.dietary_pref,
-      restaurantName: meal.restaurant_name || 'Campus Kitchen',
-      quantity,
-      unitPrice: meal.price,
-      slot,
-      pickupTime: slotDetails.pickupTime,
-      pickupLocation,
-      studentName: user.name || 'Student',
-      studentPhone: user.phone || '',
-    })
+    setIsSubmitting(true)
+    setSubmitError(null)
 
-    setPlacedOrder(order)
+    const idempotencyKey = idempotencyKeyRef.current ?? crypto.randomUUID()
+    idempotencyKeyRef.current = idempotencyKey
+
+    try {
+      const order = await createOrderApi(
+        { mealId: meal.id, quantity, slot },
+        idempotencyKey
+      )
+      setPlacedOrder(order)
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Could not confirm your booking.'
+      setSubmitError(message)
+      toast.error(message)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const resetIdempotencyKey = () => {
+    idempotencyKeyRef.current = null
   }
 
   return (
@@ -198,7 +210,10 @@ function BookingSheetDialog({ meal, onClose }: { meal: Meal; onClose: () => void
                       <button
                         key={option.id}
                         type="button"
-                        onClick={() => setSlot(option.id)}
+                        onClick={() => {
+                          setSlot(option.id)
+                          resetIdempotencyKey()
+                        }}
                         aria-pressed={selected}
                         className={cn(
                           'rounded-xl border p-3 text-left transition-all active:scale-[0.98]',
@@ -235,7 +250,10 @@ function BookingSheetDialog({ meal, onClose }: { meal: Meal; onClose: () => void
                 <div className="flex items-center gap-3 rounded-full border border-gray-200 px-1.5 py-1">
                   <button
                     type="button"
-                    onClick={() => setQuantity((current) => Math.max(1, current - 1))}
+                    onClick={() => {
+                      setQuantity((current) => Math.max(1, current - 1))
+                      resetIdempotencyKey()
+                    }}
                     disabled={quantity <= 1}
                     aria-label="Decrease quantity"
                     className="grid h-7 w-7 place-items-center rounded-full bg-primary-soft text-swiggy-dark transition-colors hover:bg-orange-100 disabled:opacity-40 active:scale-95"
@@ -247,7 +265,10 @@ function BookingSheetDialog({ meal, onClose }: { meal: Meal; onClose: () => void
                   </span>
                   <button
                     type="button"
-                    onClick={() => setQuantity((current) => Math.min(4, current + 1))}
+                    onClick={() => {
+                      setQuantity((current) => Math.min(4, current + 1))
+                      resetIdempotencyKey()
+                    }}
                     disabled={quantity >= 4}
                     aria-label="Increase quantity"
                     className="grid h-7 w-7 place-items-center rounded-full bg-swiggy text-white transition-colors hover:bg-swiggy-dark disabled:opacity-40 active:scale-95"
@@ -272,12 +293,25 @@ function BookingSheetDialog({ meal, onClose }: { meal: Meal; onClose: () => void
                 </div>
               </div>
 
+              {submitError && (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-center text-[12px] font-medium text-red-600"
+                >
+                  {submitError}
+                </p>
+              )}
+
               <Button
                 fullWidth
                 className="mt-4 h-12 rounded-xl text-base font-bold active:scale-[0.99]"
-                onClick={handleConfirm}
+                onClick={() => void handleConfirm()}
+                isLoading={isSubmitting}
+                disabled={isSubmitting}
               >
-                Confirm Booking · {formatRupees(total)}
+                {isSubmitting
+                  ? 'Confirming booking...'
+                  : `Confirm Booking A� ${formatRupees(total)}`}
               </Button>
               <p className="mt-2 text-center text-[10px] text-text-secondary">
                 Cancel free up to 30 minutes before your slot

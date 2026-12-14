@@ -40,7 +40,7 @@ const navItems: NavItem[] = [
 ]
 
 const hiddenPrefixes = ['/admin', '/partner', '/login', '/onboarding', '/api', '/order/']
-const hiddenExact = ['/']
+const hiddenExact = ['/', '/swiggy']
 
 export function BottomNav() {
   const pathname = usePathname()

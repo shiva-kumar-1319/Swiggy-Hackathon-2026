@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+// Direct route calls in Vitest do not have Next's request context.
+vi.mock('next/server', async (load) => ({
+  ...await load<typeof import('next/server')>(), connection: async () => {},
+}))
+
 // Shared in-memory Supabase mock created before any module import runs
 const dbMock = vi.hoisted(() => {
   type DbError = { code?: string; message: string }

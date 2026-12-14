@@ -51,10 +51,18 @@ CREATE TABLE subscriptions (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   user_id UUID REFERENCES users(id) ON DELETE CASCADE,
   plan_type TEXT NOT NULL CHECK (plan_type IN ('basic', 'pro', 'gym')),
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'cancelled', 'expired')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'failed', 'picked_up', 'delivered', 'cancelled', 'expired')),
   qr_code TEXT,
   start_date TIMESTAMPTZ,
   end_date TIMESTAMPTZ,
+  razorpay_order_id TEXT,
+  razorpay_payment_id TEXT,
+  razorpay_signature TEXT,
+  activated_at TIMESTAMPTZ,
+  failure_reason TEXT,
+  picked_up_at TIMESTAMPTZ,
+  delivered_at TIMESTAMPTZ,
+  cancelled_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -92,10 +100,38 @@ CREATE TABLE delivery_batches (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Meal orders table
+CREATE TABLE orders (
+  id TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  meal_id TEXT NOT NULL,
+  meal_name TEXT NOT NULL,
+  image_url TEXT,
+  dietary_pref TEXT NOT NULL CHECK (dietary_pref IN ('veg', 'non_veg', 'vegan')),
+  restaurant_name TEXT,
+  quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 4),
+  unit_price INTEGER NOT NULL CHECK (unit_price >= 0),
+  total_price INTEGER NOT NULL CHECK (total_price >= 0),
+  slot TEXT NOT NULL CHECK (slot IN ('lunch', 'dinner')),
+  pickup_time TEXT NOT NULL,
+  pickup_location TEXT NOT NULL,
+  student_name TEXT NOT NULL,
+  student_phone TEXT,
+  status TEXT NOT NULL DEFAULT 'booked' CHECK (status IN ('booked', 'preparing', 'ready', 'picked_up', 'cancelled')),
+  auto_advance BOOLEAN NOT NULL DEFAULT TRUE,
+  idempotency_key TEXT NOT NULL,
+  picked_up_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (user_id, idempotency_key)
+);
+
 -- Indexes for performance
 CREATE INDEX idx_users_phone ON users(phone);
 CREATE INDEX idx_subscriptions_user_id ON subscriptions(user_id);
 CREATE INDEX idx_subscriptions_status ON subscriptions(status);
+CREATE UNIQUE INDEX idx_subscriptions_razorpay_order_id ON subscriptions(razorpay_order_id) WHERE razorpay_order_id IS NOT NULL;
+CREATE INDEX idx_orders_user_created ON orders(user_id, created_at DESC);
+CREATE INDEX idx_orders_status ON orders(status);
 CREATE INDEX idx_meals_restaurant_id ON meals(restaurant_id);
 CREATE INDEX idx_meals_available_slots ON meals(available_slots);
 CREATE INDEX idx_meals_dietary_availability ON meals(dietary_pref, available_slots);
@@ -109,6 +145,7 @@ CREATE INDEX idx_delivery_partners_available ON delivery_partners(is_available);
 -- Row Level Security (RLS) Policies
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE meals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE meal_ratings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE delivery_batches ENABLE ROW LEVEL SECURITY;
@@ -134,6 +171,14 @@ CREATE POLICY "Users can insert own subscriptions" ON subscriptions
 
 CREATE POLICY "Users can update own subscriptions" ON subscriptions
   FOR UPDATE USING (auth.uid() = user_id);
+
+-- Orders: users can read and create their own orders. Pickup/status updates go
+-- through the service-role server API after verifying a signed pickup token.
+CREATE POLICY "Users can read own orders" ON orders
+  FOR SELECT USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can insert own orders" ON orders
+  FOR INSERT WITH CHECK (auth.uid() = user_id);
 
 -- Meals: anyone can read (public menu)
 CREATE POLICY "Anyone can read meals" ON meals
@@ -162,3 +207,23 @@ CREATE POLICY "Students can read batches for their hostel" ON delivery_batches
 -- Restaurants: public read
 CREATE POLICY "Anyone can read restaurants" ON restaurants
   FOR SELECT USING (true);
+
+-- Realtime: live order and subscription status updates
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_publication_tables
+      WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'orders'
+    ) THEN
+      ALTER PUBLICATION supabase_realtime ADD TABLE orders;
+    END IF;
+
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_publication_tables
+      WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'subscriptions'
+    ) THEN
+      ALTER PUBLICATION supabase_realtime ADD TABLE subscriptions;
+    END IF;
+  END IF;
+END $$;

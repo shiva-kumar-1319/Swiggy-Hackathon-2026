@@ -13,6 +13,8 @@ import {
   signUpWithEmail,
   type AuthMode
 } from '@/lib/auth'
+import { supabase } from '@/lib/supabase'
+import { ArrowRight, Smartphone } from 'lucide-react'
 import { useUserStore } from '@/stores/userStore'
 import { LoadingSkeleton } from '@/components/LoadingSkeleton'
 import { cn } from '@/lib/utils'
@@ -36,11 +38,11 @@ const signupSchema = credentialsSchema
 type CredentialsFormData = z.infer<typeof credentialsSchema> & { confirmPassword?: string }
 
 function safeRedirectPath(path: string | null): string | null {
-  return path?.startsWith('/') && !path.startsWith('//') ? path : null
+  return path?.startsWith('/') && !path.startsWith('//') && !path.includes('\\') ? path : null
 }
 
 function modeHref(mode: AuthMode, redirectPath: string | null): string {
-  const params = new URLSearchParams({ mode })
+  const params = new URLSearchParams({ mode, method:'email' })
   if (redirectPath) params.set('redirect', redirectPath)
   return `/login?${params.toString()}`
 }
@@ -48,8 +50,45 @@ function modeHref(mode: AuthMode, redirectPath: string | null): string {
 const inputClass =
   'w-full rounded-card border border-gray-300 px-4 py-3 text-gray-900 transition-colors placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary disabled:bg-gray-50 disabled:text-gray-500'
 
+function PhoneLogin({mode, redirectPath}:{mode:AuthMode;redirectPath:string|null}) {
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  async function connect() {
+    setBusy(true)
+    setError('')
+    try {
+      const {data}=await supabase.auth.getSession()
+      const token=data.session?.access_token
+      const res=await fetch('/api/swiggy',{method:'POST',headers:{'Content-Type':'application/json',
+        ...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({action:'connect'})})
+      const result=await res.json()
+      if(!res.ok) throw new Error(result.error)
+      const url=new URL(result.url)
+      if (url.origin!=='https://mcp.swiggy.com' || url.pathname!=='/auth/authorize') throw new Error('Invalid sign-in URL.')
+      window.location.assign(url.href)
+    } catch(e) {
+      setBusy(false)
+      setError(e instanceof Error ? e.message : 'Could not connect. Please try again.')
+    }
+  }
+  return <div className="space-y-5">
+    <div className="inline-flex rounded-2xl bg-orange-50 p-3 text-orange-700"><Smartphone size={26}/></div>
+    <div><h1 className="text-2xl font-extrabold tracking-tight text-stone-900">Log in with your phone</h1>
+      <p className="mt-2 text-sm leading-6 text-stone-600">Enter your mobile number and OTP on Swiggy’s secure page. You’ll return here to browse nearby menus.</p></div>
+    {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+    <button type="button" disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-700 px-4 py-3 font-bold text-white hover:bg-orange-800 disabled:opacity-60" onClick={connect}>
+      {busy?'Opening Swiggy…':'Continue with Swiggy'}<ArrowRight size={18}/></button>
+    <p className="text-xs leading-5 text-stone-500">Swiggy handles verification for menu access. MessMate never asks for your OTP. The meal plan uses demo credits.</p>
+    <div className="flex flex-wrap justify-between gap-3 border-t border-stone-100 pt-4 text-sm font-semibold text-orange-800">
+      <Link href="/subscribe">Try the demo</Link>
+      <Link href={modeHref(mode,redirectPath)}>Use email instead</Link>
+    </div>
+  </div>
+}
+
 function LoginContent() {
   const searchParams = useSearchParams()
+  const email = searchParams.get('method') === 'email'
   const mode: AuthMode = searchParams.get('mode') === 'signup' ? 'signup' : 'login'
   const redirectPath = safeRedirectPath(searchParams.get('redirect'))
 
@@ -58,10 +97,11 @@ function LoginContent() {
       <div className="w-full max-w-md space-y-6">
         <div className="text-center">
           <Link href="/" className="text-3xl font-bold text-gray-900">MessMate</Link>
-          <p className="mt-2 text-gray-600">AI-Powered Hostel Mess Replacement</p>
+          <p className="mt-2 text-gray-600">Campus meals on a monthly budget</p>
         </div>
 
         <section className="rounded-card border border-gray-200 bg-white px-6 py-8 shadow-sm sm:px-8">
+          {!email ? <PhoneLogin mode={mode} redirectPath={redirectPath}/> : <>
           <div className="mb-6 grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1" role="tablist" aria-label="Authentication mode">
             {(['login', 'signup'] as const).map((option) => (
               <Link
@@ -82,10 +122,12 @@ function LoginContent() {
           </div>
 
           <AuthForm key={mode} mode={mode} redirectPath={redirectPath} />
+          <Link href="/login" className="mt-4 block text-center text-sm font-bold text-orange-800">Use Swiggy phone login</Link>
+          </>}
         </section>
 
         <p className="text-center text-xs text-gray-500">
-          Secure email and password authentication powered by Supabase.
+          {email ? 'MessMate profiles use Supabase.' : 'Phone sign-in powered by Swiggy MCP.'}
         </p>
       </div>
     </main>

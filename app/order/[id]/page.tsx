@@ -1,10 +1,10 @@
 'use client'
 
-import { Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { Suspense, useEffect, useMemo, useSyncExternalStore } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
-import toast from 'react-hot-toast'
+import useSWR from 'swr'
 import { ArrowLeft, CheckCircle2, Clock, MapPin, ReceiptText, Store } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
 import { LoadingSkeleton } from '@/components/LoadingSkeleton'
@@ -17,14 +17,9 @@ import {
   ORDER_STATUS_META,
   formatRupees,
 } from '@/lib/constants'
-import {
-  getOrder,
-  markOrderPickedUp,
-  readOrders,
-  subscribeOrders,
-  withEffectiveStatus,
-} from '@/lib/orderStore'
-import type { Order } from '@/lib/types/order'
+import { withEffectiveStatus } from '@/lib/orderStatus'
+import { fetchOrderApi, subscribeToUserOrders } from '@/lib/ordersClient'
+import { useUserStore } from '@/stores/userStore'
 import { cn } from '@/lib/utils'
 
 const emptySubscribe = () => () => {}
@@ -66,40 +61,28 @@ function OrderPageContent() {
   const params = useParams<{ id: string }>()
   const router = useRouter()
   const orderId = decodeURIComponent(params?.id ?? '')
-
-  const [order, setOrder] = useState<Order | null>(null)
-  const [isLocal, setIsLocal] = useState(false)
+  const user = useUserStore((state) => state.user)
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
 
+  const { data, error, isLoading, mutate } = useSWR(
+    orderId ? `order:${orderId}` : null,
+    () => fetchOrderApi(orderId),
+    { refreshInterval: 10000 }
+  )
+
+  const order = useMemo(
+    () => (data ? withEffectiveStatus(data) : null),
+    [data]
+  )
+
   useEffect(() => {
-    if (!mounted || !orderId) return
+    if (!mounted || !user?.id) return
+    return subscribeToUserOrders(user.id, () => {
+      void mutate()
+    })
+  }, [mounted, user?.id, mutate])
 
-    const sync = () => {
-      const found = getOrder(orderId)
-      setOrder(found ? withEffectiveStatus(found) : null)
-      setIsLocal(readOrders().some((localOrder) => localOrder.id === orderId))
-    }
-
-    sync()
-    const unsubscribe = subscribeOrders(sync)
-    const interval = window.setInterval(sync, 5000)
-
-    return () => {
-      unsubscribe()
-      window.clearInterval(interval)
-    }
-  }, [mounted, orderId])
-
-  const handlePickedUp = () => {
-    if (!order) return
-    const updated = markOrderPickedUp(order.id)
-    if (updated) {
-      setOrder(withEffectiveStatus(updated))
-      toast.success('Meal marked as picked up')
-    }
-  }
-
-  if (!mounted) {
+  if (!mounted || (isLoading && !order)) {
     return (
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
         <LoadingSkeleton variant="page" />
@@ -112,7 +95,11 @@ function OrderPageContent() {
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10">
         <EmptyState
           title="Order not found"
-          description="This order may have expired or belongs to another device."
+          description={
+            error instanceof Error
+              ? error.message
+              : 'This order may belong to another account or no longer exists.'
+          }
           action={
             <Button onClick={() => router.push('/orders')} size="sm">
               View my orders
@@ -184,27 +171,42 @@ function OrderPageContent() {
         </section>
 
         <div className="mt-4">
-          <QRDisplay
-            mode="order"
-            orderId={order.id}
-            pickupLocation={order.pickupLocation}
-            pickupTime={order.pickupTime}
-          />
+          {order.status === 'picked_up' ? (
+            <section className="rounded-2xl border border-green-100 bg-green-50 p-5 text-center shadow-card">
+              <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-white text-veg">
+                <CheckCircle2 size={30} aria-hidden="true" />
+              </span>
+              <h2 className="mt-3 text-base font-extrabold text-text">Meal picked up</h2>
+              <p className="mt-1 text-[12px] text-text-secondary">
+                This pickup QR has been redeemed and can no longer be used.
+              </p>
+            </section>
+          ) : data?.pickupToken ? (
+            <QRDisplay
+              mode="order"
+              orderId={order.id}
+              pickupToken={data.pickupToken}
+              pickupLocation={order.pickupLocation}
+              pickupTime={order.pickupTime}
+            />
+          ) : (
+            <section className="rounded-2xl border border-amber-100 bg-amber-50 p-5 text-center shadow-card">
+              <h2 className="text-base font-extrabold text-text">Pickup QR unavailable</h2>
+              <p className="mt-1 text-[12px] text-text-secondary">
+                Refresh this page. If it still does not appear, contact the mess counter.
+              </p>
+            </section>
+          )}
         </div>
 
         <section className="mt-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-card">
           <h2 className="text-sm font-bold text-text">Order status</h2>
           <StatusTracker status={order.status} className="mt-4" />
-          {order.status === 'ready' && isLocal && (
-            <Button fullWidth className="mt-5 h-11 rounded-xl font-bold" onClick={handlePickedUp}>
-              Mark as Picked Up
-            </Button>
-          )}
-          {!isLocal && (
-            <p className="mt-3 text-center text-[11px] text-text-secondary">
-              Sample order · QR view only
-            </p>
-          )}
+          <p className="mt-3 text-center text-[11px] text-text-secondary">
+            {order.status === 'picked_up'
+              ? 'Pickup confirmed by the mess partner.'
+              : 'Show this QR at the counter. The partner scan updates this status live.'}
+          </p>
         </section>
 
         <section className="mt-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-card">
