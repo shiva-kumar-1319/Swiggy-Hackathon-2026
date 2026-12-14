@@ -81,6 +81,29 @@ async function mockSupabaseUsers(page: Page) {
   })
 }
 
+test('failed Swiggy connection offers email login and preserves the destination', async ({page})=>{
+  await page.route('**/api/swiggy',route=>fulfillJson(route,{error:'Unavailable'},502))
+  await page.route('**/auth/v1/token**',async route=>{
+    if(route.request().method()==='OPTIONS') return route.fulfill({status:204,headers:corsHeaders})
+    expect(route.request().postDataJSON().email).toBe(completedUser.email)
+    await fulfillJson(route,{access_token:'test-login',refresh_token:'test-refresh',expires_in:3600,
+      token_type:'bearer',user:{...completedUser,app_metadata:{provider:'email'},user_metadata:{}}})
+  })
+  await page.route('**/rest/v1/users**',async route=>{
+    if(route.request().method()==='OPTIONS') return route.fulfill({status:204,headers:corsHeaders})
+    await fulfillJson(route,completedUser)
+  })
+  await page.route('**/api/swiggy/plan',route=>fulfillJson(route,{wallet:{active:false,until:0},orders:[],campus:[]}))
+  await gotoHydrated(page,'/login?method=phone&redirect=%2Forders')
+  await page.getByRole('button',{name:'Continue with Swiggy'}).click()
+  await expect(page.getByText(/Swiggy sign-in didn’t connect/)).toBeVisible()
+  await expect(page.getByRole('link',{name:'Email',exact:true})).toHaveAttribute('aria-current','page')
+  await page.locator('#email').fill(completedUser.email)
+  await page.locator('#password').fill('test-account-only')
+  await page.getByRole('button',{name:'Log in',exact:true}).click()
+  await page.waitForURL('**/orders')
+})
+
 test('student signs up, onboards, subscribes and books a meal', async ({ page }) => {
   await mockSupabaseUsers(page)
 
@@ -127,7 +150,7 @@ test('student signs up, onboards, subscribes and books a meal', async ({ page })
 
   await gotoHydrated(page, '/login?mode=signup')
   await expect(page.getByRole('heading',{name:'Log in with your phone'})).toBeVisible()
-  await page.getByRole('link',{name:'Use email instead'}).click()
+  await page.getByRole('link',{name:'Email',exact:true}).click()
   await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible()
   await page.locator('#email').fill('esha@example.com')
   await page.locator('#password').fill('correct-horse-9')

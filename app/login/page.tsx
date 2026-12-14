@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, Suspense } from 'react'
+import { useEffect, useRef, useState, Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useForm } from 'react-hook-form'
@@ -15,7 +15,7 @@ import {
 } from '@/lib/auth'
 import { awaitingApproval } from '@/lib/swiggy/availability'
 import { supabase } from '@/lib/supabase'
-import { ArrowRight, Smartphone } from 'lucide-react'
+import { ArrowRight, Mail, Smartphone } from 'lucide-react'
 import { useUserStore } from '@/stores/userStore'
 import { LoadingSkeleton } from '@/components/LoadingSkeleton'
 import { cn } from '@/lib/utils'
@@ -42,8 +42,8 @@ function safeRedirectPath(path: string | null): string | null {
   return path?.startsWith('/') && !path.startsWith('//') && !path.includes('\\') ? path : null
 }
 
-function modeHref(mode: AuthMode, redirectPath: string | null): string {
-  const params = new URLSearchParams({ mode, method:'email' })
+function modeHref(mode: AuthMode, redirectPath: string | null, method: 'email' | 'phone' = 'email'): string {
+  const params = new URLSearchParams({ mode, method })
   if (redirectPath) params.set('redirect', redirectPath)
   return `/login?${params.toString()}`
 }
@@ -51,7 +51,7 @@ function modeHref(mode: AuthMode, redirectPath: string | null): string {
 const inputClass =
   'w-full rounded-card border border-gray-300 px-4 py-3 text-gray-900 transition-colors placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary disabled:bg-gray-50 disabled:text-gray-500'
 
-function PhonePreview({emailHref}:{emailHref:string}) {
+function PhonePreview() {
   const router=useRouter()
   const [code,setCode]=useState('')
   const [answer,setAnswer]=useState('')
@@ -88,51 +88,54 @@ function PhonePreview({emailHref}:{emailHref:string}) {
     <button className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-700 px-4 py-3 font-bold text-white hover:bg-orange-800">
       {code?'Verify demo code':'Get demo OTP'} <ArrowRight size={17}/></button>
     <div className="flex flex-wrap justify-between gap-3 text-sm font-semibold text-orange-800">
-      <Link href="/subscribe">Skip to meals</Link><Link href={emailHref}>Use email instead</Link>
+      <Link href="/subscribe">Skip to meals</Link>
     </div>
   </form>
 }
 
 function PhoneLogin({mode, redirectPath}:{mode:AuthMode;redirectPath:string|null}) {
+  const router = useRouter()
   const [busy,setBusy]=useState(false)
-  const [error,setError]=useState('')
-  if (awaitingApproval) return <PhonePreview emailHref={modeHref(mode,redirectPath)}/>
+  const pending = useRef<AbortController | null>(null)
+  useEffect(() => () => pending.current?.abort(), [])
+  if (awaitingApproval) return <PhonePreview />
   async function connect() {
+    const controller = new AbortController()
+    pending.current = controller
     setBusy(true)
-    setError('')
     try {
       const {data}=await supabase.auth.getSession()
       const token=data.session?.access_token
-      const res=await fetch('/api/swiggy',{method:'POST',headers:{'Content-Type':'application/json',
+      const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])
+      const res=await fetch('/api/swiggy',{method:'POST',signal,headers:{'Content-Type':'application/json',
         ...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({action:'connect'})})
       const result=await res.json()
       if(!res.ok) throw new Error(result.error)
       const url=new URL(result.url)
       if (url.origin!=='https://mcp.swiggy.com' || url.pathname!=='/auth/authorize') throw new Error('Invalid sign-in URL.')
-      window.location.assign(url.href)
-    } catch(e) {
-      setBusy(false)
-      setError(e instanceof Error ? e.message : 'Could not connect. Please try again.')
+      if (!controller.signal.aborted) window.location.assign(url.href)
+    } catch {
+      if (!controller.signal.aborted) router.replace(modeHref(mode,redirectPath) + '&fallback=swiggy')
     }
   }
   return <div className="space-y-5">
     <div className="inline-flex rounded-2xl bg-orange-50 p-3 text-orange-700"><Smartphone size={26}/></div>
     <div><h1 className="text-2xl font-extrabold tracking-tight text-stone-900">Log in with your phone</h1>
       <p className="mt-2 text-sm leading-6 text-stone-600">Enter your mobile number and OTP on Swiggy’s secure page. You’ll return here to browse nearby menus.</p></div>
-    {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     <button type="button" disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-700 px-4 py-3 font-bold text-white hover:bg-orange-800 disabled:opacity-60" onClick={connect}>
       {busy?'Opening Swiggy…':'Continue with Swiggy'}<ArrowRight size={18}/></button>
     <p className="text-xs leading-5 text-stone-500">Swiggy handles verification for menu access. MessMate never asks for your OTP. The meal plan uses demo credits.</p>
     <div className="flex flex-wrap justify-between gap-3 border-t border-stone-100 pt-4 text-sm font-semibold text-orange-800">
       <Link href="/subscribe">Try the demo</Link>
-      <Link href={modeHref(mode,redirectPath)}>Use email instead</Link>
     </div>
   </div>
 }
 
 function LoginContent() {
   const searchParams = useSearchParams()
-  const email = searchParams.get('method') === 'email'
+  const method = searchParams.get('method')
+  const email = method === 'email' || (method !== 'phone' && awaitingApproval)
+  const failed = searchParams.get('fallback') === 'swiggy'
   const mode: AuthMode = searchParams.get('mode') === 'signup' ? 'signup' : 'login'
   const redirectPath = safeRedirectPath(searchParams.get('redirect'))
 
@@ -145,6 +148,22 @@ function LoginContent() {
         </div>
 
         <section className="rounded-card border border-gray-200 bg-white px-6 py-8 shadow-sm sm:px-8">
+          <nav aria-label="Sign-in method" className="mb-6 grid grid-cols-2 gap-2">
+            {(['phone', 'email'] as const).map(option => {
+              const active = (option === 'email') === email
+              return <Link key={option} href={modeHref(mode,redirectPath,option)}
+                aria-current={active ? 'page' : undefined}
+                className={cn('inline-flex items-center justify-center gap-2 rounded-xl border px-2 py-3 text-sm font-bold',
+                  active ? 'border-orange-700 bg-orange-50 text-orange-900' : 'border-stone-200 text-stone-700 hover:bg-stone-50')}>
+                {option === 'email' ? <><Mail size={17}/> Email</> :
+                  <><Smartphone size={17}/> {awaitingApproval ? 'Phone demo' : 'Phone'}</>}
+              </Link>
+            })}
+          </nav>
+          {email && (failed || awaitingApproval) && <p role="status" className="mb-5 text-sm leading-5 text-stone-600">
+            {failed ? 'Swiggy sign-in didn’t connect. Use email for your MessMate account or select Phone to retry.'
+              : 'Use email for your MessMate account. Phone verification is in demo mode until Swiggy approves this site.'}
+          </p>}
           {!email ? <PhoneLogin mode={mode} redirectPath={redirectPath}/> : <>
           <div className="mb-6 grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1" role="tablist" aria-label="Authentication mode">
             {(['login', 'signup'] as const).map((option) => (
@@ -166,7 +185,6 @@ function LoginContent() {
           </div>
 
           <AuthForm key={mode} mode={mode} redirectPath={redirectPath} />
-          <Link href="/login" className="mt-4 block text-center text-sm font-bold text-orange-800">Back to phone sign-in</Link>
           </>}
         </section>
 
@@ -242,7 +260,7 @@ function AuthForm({ mode, redirectPath }: { mode: AuthMode; redirectPath: string
         <p className="mt-2 text-sm text-gray-500">
           {mode === 'signup'
             ? 'Sign up with your email address and a password.'
-            : 'Log in with the email and password you signed up with.'}
+            : 'Enter your MessMate email and password.'}
         </p>
       </div>
 

@@ -71,7 +71,7 @@ export default function Home() {
                   Choose a plan
                 </Button>
               </Link>
-              <Link href="/login">
+              <Link href="/login?method=phone">
                 <Button size="lg" variant="secondary" fullWidth>
                   {awaitingApproval ? 'Try phone demo' : 'Continue with Swiggy'}
                 </Button>

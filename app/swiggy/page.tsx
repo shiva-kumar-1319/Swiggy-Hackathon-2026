@@ -168,7 +168,10 @@ export default function SwiggyPage() {
             {['Browse restaurants and menus only', 'No cart changes, payments or orders', 'Session lasts up to one hour'].map(line =>
               <li className="flex items-center gap-2" key={line}><Check size={16} className="text-green-700" />{line}</li>)}
           </ul>
-          <button className={primary} onClick={connect}>Connect Swiggy <ArrowRight size={16} /></button>
+          <div className="flex flex-wrap items-center gap-4">
+            <button className={primary} onClick={connect}>Connect Swiggy <ArrowRight size={16} /></button>
+            <Link className={secondary} href="/login?method=email">Use MessMate email login</Link>
+          </div>
           <p className="mt-4 text-xs text-stone-500">Swiggy grants a general tool permission. MessMate only reads saved addresses, restaurant listings and menus.</p>
         </section>
       )}

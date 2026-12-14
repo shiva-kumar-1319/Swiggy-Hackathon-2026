@@ -1,6 +1,6 @@
 # MessMate · Campus meals with a monthly budget
 
-[**Open the live demo**](https://swiggy-hackathon-2026.vercel.app) · [Phone demo](https://swiggy-hackathon-2026.vercel.app/login) · [Try a meal](https://swiggy-hackathon-2026.vercel.app/subscribe) · [Operations](https://swiggy-hackathon-2026.vercel.app/admin)
+[**Open the live demo**](https://swiggy-hackathon-2026.vercel.app) · [Email login](https://swiggy-hackathon-2026.vercel.app/login?method=email) · [Phone demo](https://swiggy-hackathon-2026.vercel.app/login?method=phone) · [Try a meal](https://swiggy-hackathon-2026.vercel.app/subscribe) · [Operations](https://swiggy-hackathon-2026.vercel.app/admin)
 
 **Swiggy Food for Thought 2.0 · Independent student prototype**
 
@@ -10,11 +10,17 @@ MessMate lets the student compare meals, reserve credit and collect at a shared 
 
 > **Demo boundary** · The localhost developer flow uses Swiggy for phone verification and read-only Food discovery. The public domain awaits Swiggy approval and uses a sample phone, an on-screen code and campus meals. No SMS is sent. The monthly credit, order tracking, pickup settlement and reporting are simulations. No payment is collected and no Swiggy order is placed. The public demo uses one browser profile for every role.
 
+### Sign-in options
+
+The login page offers **Phone** and **Email**. On the public site, email is selected while Swiggy approval is pending. Use email and password for a saved Supabase profile. The phone demo uses a sample number and grants no account access.
+
+On localhost or an approved deployment, select Phone to open Swiggy’s verification page for menu access. If the initial connection fails or times out, MessMate opens the email form. Email sign-in cannot authorize Swiggy menu access.
+
 ## Review the experience in two minutes
 
 | Step | What to try | What to check |
 | --- | --- | --- |
-| 1 · Discover | [Try the phone demo](https://swiggy-hackathon-2026.vercel.app/login) using the displayed sample code, or [skip to campus examples](https://swiggy-hackathon-2026.vercel.app/subscribe) | On localhost, connect Swiggy to search by college, area, current location or saved address. The example menu works without OAuth. |
+| 1 · Discover | [Try the phone demo](https://swiggy-hackathon-2026.vercel.app/login?method=phone) using the displayed sample code, or [skip to campus examples](https://swiggy-hackathon-2026.vercel.app/subscribe) | On localhost, connect Swiggy to search by college, area, current location or saved address. The example menu works without OAuth. |
 | 2 · Reserve | Select ₹2,499 and reserve one ₹100 Idli Vada Combo from the example menu | ₹2,499 balance, ₹100 held and ₹2,399 available. Check the meal count before booking. |
 | 3 · Track | Open [My orders](https://swiggy-hackathon-2026.vercel.app/orders), wait about 15 seconds and copy the pickup code | The QR appears only at the ready stage. Try cancellation on a separate reservation. |
 | 4 · Collect | In another tab of the **same browser**, open the [demo dashboard](https://swiggy-hackathon-2026.vercel.app/admin), then [Scan pickup](https://swiggy-hackathon-2026.vercel.app/partner/delivery). Paste the code and verify twice. | The first scan settles ₹100. The second warns staff against another handoff. Held credit returns to zero. |
