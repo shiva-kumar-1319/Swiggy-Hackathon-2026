@@ -14,7 +14,7 @@ import {
   UtensilsCrossed,
 } from 'lucide-react'
 import { formatPhoneDisplay, signOut } from '@/lib/auth'
-import { DIET_META, resolvePickupLocation } from '@/lib/constants'
+import { CAMPUS_NAME, DIET_META, resolvePickupLocation } from '@/lib/constants'
 import type { DietaryPreference } from '@/lib/types/meal'
 import { useUserStore } from '@/stores/userStore'
 
@@ -212,7 +212,7 @@ export default function DashboardPage() {
       </section>
 
       <p className="px-1 text-center text-[10.5px] text-text-secondary">
-        MessMate · IIIT Delhi campus · QR verified pickups
+        MessMate · {CAMPUS_NAME} · QR verified pickups
       </p>
     </main>
   )

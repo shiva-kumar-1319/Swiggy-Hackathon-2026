@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { ChevronRight, LocateFixed, MapPin } from 'lucide-react'
 import type { Place } from '@/lib/swiggy/places'
+import { CAMPUS_NAME } from '@/lib/constants'
 
 export type LocationChoice = { label: string; target: { addressId: string } | Omit<Place, 'label'> }
 
 // Public OpenStreetMap points via Photon. These are area references, never delivery addresses.
 const nearby = [
-  { label: 'MVSR Engineering College, Nadergul', latitude: 17.2814455, longitude: 78.5396206 },
+  { label: CAMPUS_NAME + ', Nadergul', latitude: 17.2814455, longitude: 78.5396206 },
   { label: 'Balapur, Hyderabad', latitude: 17.3096061, longitude: 78.4999427 },
   { label: 'Meerpet Road, Telangana', latitude: 17.322855, longitude: 78.5277216 },
   { label: 'Badangpet Road, Telangana', latitude: 17.3043234, longitude: 78.5252955 },

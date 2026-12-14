@@ -5,9 +5,9 @@
 INSERT INTO restaurants (name, address, fssai_license, avg_hygiene_score)
 SELECT seed.name, seed.address, seed.fssai_license, seed.avg_hygiene_score
 FROM (VALUES
-  ('Green Leaf Kitchen', 'Block A, Campus Food Court, IIIT Delhi', 'FSSAI/123456/2024', 4.8),
-  ('Spice Route', 'Block B, Campus Food Court, IIIT Delhi', 'FSSAI/123457/2024', 4.5),
-  ('Healthy Bowl Co.', 'Block C, Campus Food Court, IIIT Delhi', 'FSSAI/123458/2024', 4.9)
+  ('Green Leaf Kitchen', 'Block A, Campus Food Court, MVSR Engineering College', 'FSSAI/123456/2024', 4.8),
+  ('Spice Route', 'Block B, Campus Food Court, MVSR Engineering College', 'FSSAI/123457/2024', 4.5),
+  ('Healthy Bowl Co.', 'Block C, Campus Food Court, MVSR Engineering College', 'FSSAI/123458/2024', 4.9)
 ) AS seed(name, address, fssai_license, avg_hygiene_score)
 WHERE NOT EXISTS (
   SELECT 1 FROM restaurants r WHERE r.name = seed.name

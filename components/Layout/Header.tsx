@@ -41,8 +41,8 @@ export function Header() {
               MessMate
             </span>
             <span className="flex items-center gap-1 text-[11px] font-medium text-white/85">
-              <MapPin size={11} aria-hidden="true" />
-              <span className="truncate">{CAMPUS_NAME}</span>
+              <MapPin size={11} aria-hidden="true" className="shrink-0" />
+              <span className="leading-tight">{CAMPUS_NAME}</span>
               <ChevronDown size={11} aria-hidden="true" className="shrink-0" />
             </span>
           </span>

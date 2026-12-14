@@ -23,6 +23,7 @@ import { OrdersTable } from '@/components/Admin/OrdersTable'
 import { StatCard } from '@/components/Admin/StatCard'
 import { WasteCard } from '@/components/Admin/WasteCard'
 import {
+  CAMPUS_NAME,
   DEMO_HOSTEL_DELIVERIES,
   DEMO_ORDERS,
   DEMO_REVENUE_SERIES,
@@ -269,7 +270,7 @@ export default function LegacyAnalytics() {
               </span>
               <div className="min-w-0">
                 <p className="truncate text-[12px] font-bold text-text">Campus Admin</p>
-                <p className="text-[10px] text-text-secondary">IIIT Delhi</p>
+                <p className="text-[10px] text-text-secondary">{CAMPUS_NAME}</p>
               </div>
             </div>
           </div>

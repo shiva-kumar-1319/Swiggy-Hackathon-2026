@@ -176,6 +176,7 @@ test('student signs up, onboards, subscribes and books a meal', async ({ page })
   await page.getByRole('button',{name:'₹2,499'}).click()
   await expect(page.getByText('₹2,499 available')).toBeVisible()
   await gotoHydrated(page, '/today')
+  await expect(page.getByRole('banner').getByText('MVSR Engineering College', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Recommended for You' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Paneer Butter Masala with Jeera Rice' }).first()).toBeVisible()
 

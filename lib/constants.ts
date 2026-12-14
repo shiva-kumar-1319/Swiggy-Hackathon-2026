@@ -2,7 +2,7 @@ import type { DietaryPreference } from './types/meal'
 import type { MealSlotId, Order, OrderStatus } from './types/order'
 
 export const APP_NAME = 'MessMate'
-export const CAMPUS_NAME = 'IIIT Delhi'
+export const CAMPUS_NAME = 'MVSR Engineering College'
 export const DEFAULT_PICKUP_LOCATION = 'A-Block Lobby'
 
 export const BLUR_DATA_URL =
